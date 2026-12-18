@@ -1,0 +1,152 @@
+diff --git a/src/jep/pyembed.c b/src/jep/pyembed.c
+index fd7cdfe..ed95248 100644
+--- a/src/jep/pyembed.c
++++ b/src/jep/pyembed.c
+@@ -278,12 +278,13 @@ intptr_t pyembed_thread_init(JNIEnv *env, jobject cl, jobject caller) {
+     Py_INCREF(globals);
+ 
+     // init static module
+-    jepThread->modjep      = initjep();
+-    jepThread->globals     = globals;
+-    jepThread->env         = env;
+-    jepThread->classloader = (*env)->NewGlobalRef(env, cl);
+-    jepThread->caller      = (*env)->NewGlobalRef(env, caller);
+-    jepThread->printStack  = 0;
++    jepThread->modjep           = initjep();
++    jepThread->globals          = globals;
++    jepThread->env              = env;
++    jepThread->classloader      = (*env)->NewGlobalRef(env, cl);
++    jepThread->caller           = (*env)->NewGlobalRef(env, caller);
++    jepThread->printStack       = 0;
++    jepThread->fqnToPyJmethods  = PyDict_New();
+ 
+     if((tdict = PyThreadState_GetDict()) != NULL) {
+         PyObject *key, *t;
+@@ -344,6 +345,15 @@ void pyembed_thread_close(intptr_t _jepThread) {
+         }
+         Py_DECREF(jepThread->modjep);
+     }
++    if(jepThread->fqnToPyJmethods) {
++        /*
++         * dropping this dict releases PyJmethods and their JNI GlobalRefs
++         * (reflected Method objects and parameter Class types).  That is
++         * required to avoid leaking ClassLoaders when a bundle is redeployed.
++         */
++        Py_DECREF(jepThread->fqnToPyJmethods);
++        jepThread->fqnToPyJmethods = NULL;
++    }
+     if(jepThread->classloader) {
+         (*env)->DeleteGlobalRef(env, jepThread->classloader);
+     }
+@@ -923,6 +933,21 @@ void pyembed_setloader(JNIEnv *env, intptr_t _jepThread, jobject cl) {
+         (*env)->DeleteGlobalRef(env, oldLoader);
+     
+     jepThread->classloader = (*env)->NewGlobalRef(env, cl);
++
++    /*
++     * Cached PyJmethods hold JNI GlobalRefs to Class objects loaded by the
++     * previous ClassLoader.  Clear the cache so methods are re-reflected
++     * against classes from the new loader (e.g. OSGi bundle redeploy).
++     *
++     * This native method is invoked from Java and therefore does not hold
++     * the GIL; acquire the interpreter thread state before touching
++     * Python objects.
++     */
++    if(jepThread->fqnToPyJmethods && jepThread->tstate) {
++        PyEval_AcquireThread(jepThread->tstate);
++        PyDict_Clear(jepThread->fqnToPyJmethods);
++        PyEval_ReleaseThread(jepThread->tstate);
++    }
+ }
+ 
+ 
+diff --git a/src/jep/pyembed.h b/src/jep/pyembed.h
+index e559f8a..7edf937 100644
+--- a/src/jep/pyembed.h
++++ b/src/jep/pyembed.h
+@@ -57,6 +57,7 @@ struct __JepThread {
+     jobject        classloader;
+     jobject        caller;      /* Jep instance that called us. */
+     int            printStack;
++    PyObject      *fqnToPyJmethods; /* dict of fqn to list of PyJmethods */
+ };
+ typedef struct __JepThread JepThread;
+ 
+diff --git a/src/jep/pyjobject.c b/src/jep/pyjobject.c
+index e4f3f9f..ec765fa 100755
+--- a/src/jep/pyjobject.c
++++ b/src/jep/pyjobject.c
+@@ -80,7 +80,6 @@ static jmethodID objectHashCode  = 0;
+ static jmethodID classGetMethods = 0;
+ static jmethodID classGetFields  = 0;
+ static jmethodID classGetName    = 0;
+-static PyObject *classnamePyJMethodsDict = NULL;
+ 
+ 
+ /*
+@@ -245,6 +244,7 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+     jobjectArray      fieldArray  = NULL;
+     int               i, len = 0;
+     jobject           langClass   = NULL;
++    JepThread        *jepThread   = NULL;
+ 
+     jstring           className   = NULL;
+     const char       *cClassName  = NULL;
+@@ -311,11 +311,12 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+      * complete list of methods, turn them into pyjmethods, and add them as
+      * attributes to the pyjobject.
+      *
+-     * Now JEP retains a python dictionary in memory with a key of the fully
+-     * qualified Java classname to a list of pyjmethods. Since the
+-     * Java methods will never change at runtime for a particular Class, this
+-     * is safe and drastically speeds up pyjobject instantiation by reducing
+-     * reflection calls. We continue to set and reuse the pyjmethods as
++     * Now JEP retains a python dictionary on the JepThread with a key of the
++     * fully qualified Java classname to a list of pyjmethods.  The cache is
++     * per-interpreter so that a new Jep instance (or a ClassLoader change)
++     * does not reuse reflected Method/Class objects from a previous
++     * ClassLoader, which would fail JNI IsAssignableFrom checks after an
++     * OSGi bundle redeploy.  We continue to set and reuse the pyjmethods as
+      * attributes on the pyjobject instance, but if pyjobject_getattr sees a
+      * pyjmethod, it will put it inside a pyjmethodwrapper and return that,
+      * enabling the reuse of the pyjmethod for this particular object instance.
+@@ -325,11 +326,18 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+      * synchronized and multiple threads will not alter the dictionary at the
+      * same time.
+      */
+-    if(classnamePyJMethodsDict == NULL) {
+-        classnamePyJMethodsDict = PyDict_New();
++    jepThread = pyembed_get_jepthread();
++    if(!jepThread) {
++        if(!PyErr_Occurred()) {
++            PyErr_SetString(PyExc_RuntimeError, "Invalid JepThread pointer.");
++        }
++        goto EXIT_ERROR;
++    }
++    if(jepThread->fqnToPyJmethods == NULL) {
++        jepThread->fqnToPyJmethods = PyDict_New();
+     }
+ 
+-    cachedMethodList = PyDict_GetItem(classnamePyJMethodsDict, pyClassName);
++    cachedMethodList = PyDict_GetItem(jepThread->fqnToPyJmethods, pyClassName);
+     if(cachedMethodList == NULL) {
+         PyObject *pyjMethodList = NULL;
+         pyjMethodList = PyList_New(0);
+@@ -375,8 +383,15 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+             Py_DECREF(pymethod);
+             (*env)->DeleteLocalRef(env, rmethod);
+         } // end of looping over available methods
+-        PyDict_SetItem(classnamePyJMethodsDict, pyClassName, pyjMethodList);
+-        cachedMethodList = pyjMethodList;
++        if(PyDict_SetItem(jepThread->fqnToPyJmethods, pyClassName,
++                          pyjMethodList) != 0) {
++            Py_DECREF(pyjMethodList);
++            goto EXIT_ERROR;
++        }
++        /* dict now owns a ref; drop the ref from PyList_New */
++        Py_DECREF(pyjMethodList);
++        cachedMethodList = PyDict_GetItem(jepThread->fqnToPyJmethods,
++                                          pyClassName);
+         (*env)->DeleteLocalRef(env, methodArray);
+     } // end of setting up cache for this Java Class
+ 

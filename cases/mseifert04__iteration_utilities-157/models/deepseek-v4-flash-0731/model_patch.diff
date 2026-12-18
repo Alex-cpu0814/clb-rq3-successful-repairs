@@ -1,0 +1,66 @@
+diff --git a/src/_itemidxkey.c b/src/_itemidxkey.c
+index 581c6bc..3e88690 100644
+--- a/src/_itemidxkey.c
++++ b/src/_itemidxkey.c
+@@ -128,13 +128,26 @@ itemidxkey_traverse(PyIUObject_ItemIdxKey *s,
+ static PyObject *
+ itemidxkey_repr(PyIUObject_ItemIdxKey *s)
+ {
++    PyObject *repr;
++    int err;
++
++    err = Py_ReprEnter((PyObject *)s);
++    if (err < 0) {
++        return NULL;
++    } else if (err > 0) {
++        return PyUnicode_FromString("ItemIdxKey(...)");
++    }
++
+     if (s->key == NULL) {
+-        return PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd)",
++        repr = PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd)",
+                                     s->item, s->idx);
+     } else {
+-        return PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd, key=%R)",
++        repr = PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd, key=%R)",
+                                     s->item, s->idx, s->key);
+     }
++
++    Py_ReprLeave((PyObject *)s);
++    return repr;
+ }
+ 
+ /******************************************************************************
+diff --git a/src/_seen.c b/src/_seen.c
+index 9f386af..f5b255e 100644
+--- a/src/_seen.c
++++ b/src/_seen.c
+@@ -151,13 +151,26 @@ seen_traverse(PyIUObject_Seen *self,
+ static PyObject *
+ seen_repr(PyIUObject_Seen *self)
+ {
++    PyObject *repr;
++    int err;
++
++    err = Py_ReprEnter((PyObject *)self);
++    if (err < 0) {
++        return NULL;
++    } else if (err > 0) {
++        return PyUnicode_FromString("Seen(...)");
++    }
++
+     if (self->seenlist != NULL && PyList_Size(self->seenlist) > 0) {
+-        return PyUnicode_FromFormat("Seen(%R, seenlist=%R)",
++        repr = PyUnicode_FromFormat("Seen(%R, seenlist=%R)",
+                                     self->seenset, self->seenlist);
+     } else {
+-        return PyUnicode_FromFormat("Seen(%R)",
++        repr = PyUnicode_FromFormat("Seen(%R)",
+                                     self->seenset);
+     }
++
++    Py_ReprLeave((PyObject *)self);
++    return repr;
+ }
+ 
+ /******************************************************************************

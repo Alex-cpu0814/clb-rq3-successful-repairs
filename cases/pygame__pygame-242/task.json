@@ -1,0 +1,9 @@
+{
+  "instance_id": "pygame__pygame-242",
+  "repo": "pygame/pygame",
+  "fix_commit": "4c23a6ce02e4fa25ee62ba3d996106dcfd7d3cd4",
+  "base_commit": "6e5ca4a046fde6c21b0386281e25a83b3c8f9ba3",
+  "fix_commit_url": "https://github.com/pygame/pygame/commit/4c23a6ce02e4fa25ee62ba3d996106dcfd7d3cd4",
+  "gold_patch": "cases/pygame__pygame-242/gold.patch",
+  "gold_patch_sha256": "d856c7a42787a6aa536b930ff8989fdfd6e0f4fcb29bb00eb77850e59ba83eda"
+}

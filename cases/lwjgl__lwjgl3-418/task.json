@@ -1,0 +1,9 @@
+{
+  "instance_id": "lwjgl__lwjgl3-418",
+  "repo": "LWJGL/lwjgl3",
+  "fix_commit": "1ae772163cf3eb432cf6f327db5bf5b7fe9aad5f",
+  "base_commit": "2c007161cff7ba12023ae48dd28a7856c0c6da3d",
+  "fix_commit_url": "https://github.com/LWJGL/lwjgl3/commit/1ae772163cf3eb432cf6f327db5bf5b7fe9aad5f",
+  "gold_patch": "cases/lwjgl__lwjgl3-418/gold.patch",
+  "gold_patch_sha256": "8bb8cb474bebd6d72f3c09d2dad3f395e433fdca3bcdba0203cc7adb1a565a31"
+}

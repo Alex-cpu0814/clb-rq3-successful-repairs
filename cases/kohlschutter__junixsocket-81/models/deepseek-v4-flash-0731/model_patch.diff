@@ -1,0 +1,70 @@
+diff --git a/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c b/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
+index fc32a4e..fe80af9 100644
+--- a/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
++++ b/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
+@@ -692,6 +692,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_accept(
+ #endif
+             );
+ 
++#if !defined(__CROSSCLANG_NODEPS__)
+     if(expectedInode > 0) {
+         struct stat fdStat;
+ 
+@@ -709,6 +710,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_accept(
+             }
+         }
+     }
++#endif
+ 
+ #if defined(junixsocket_use_poll_for_accept)
+     {
+@@ -978,14 +980,22 @@ JNIEXPORT jlong JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_bind(
+ 
+     org_newsclub_net_unix_NativeUnixSocket_initFD(env, fd, serverHandle);
+ 
+-    struct stat fdStat;
+     ino_t inode;
+ 
+     if(su.sun_path[0] == 0) {
+         // no inodes in the abstract namespace
+         inode = 0;
+     } else {
+-#if !defined(_WIN32)
++#if defined(__CROSSCLANG_NODEPS__)
++        // The "nodeps" variant must not reference the versioned "stat"/"fstat"
++        // symbols (glibc < 2.33 only exports "__xstat"/"__fxstat"), so we cannot
++        // determine the inode here. Returning 0 simply disables the inode-based
++        // address-takeover checks in connect/accept.
++        inode = 0;
++#elif defined(_WIN32)
++        inode = 0;
++#else
++        struct stat fdStat;
+         int statRes = stat(su.sun_path, &fdStat);
+         if(statRes == -1) {
+             myErr = errno;
+@@ -996,8 +1006,6 @@ JNIEXPORT jlong JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_bind(
+             return -1;
+         }
+         inode = fdStat.st_ino;
+-#else
+-        inode = 0;
+ #endif
+     }
+ 
+@@ -1111,6 +1119,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_connect(
+ #endif
+             );
+ 
++#if !defined(__CROSSCLANG_NODEPS__)
+     if(expectedInode > 0) {
+         struct stat fdStat;
+ 
+@@ -1128,6 +1137,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_connect(
+             }
+         }
+     }
++#endif
+ 
+     int myErr = errno;
+ 

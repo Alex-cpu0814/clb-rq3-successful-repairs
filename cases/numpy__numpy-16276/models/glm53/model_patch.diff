@@ -1,0 +1,134 @@
+diff --git a/doc/source/release/1.20.0-notes.rst b/doc/source/release/1.20.0-notes.rst
+index d91bea7..3bb3b16 100644
+--- a/doc/source/release/1.20.0-notes.rst
++++ b/doc/source/release/1.20.0-notes.rst
+@@ -4,3 +4,16 @@
+ NumPy 1.20.0 Release Notes
+ ==========================
+ 
++Compatibility notes
++===================
++
++``out`` is returned by identity for 0d arrays
++---------------------------------------------
++
++``ndarray.argmax``, ``ndarray.argmin``, ``ndarray.choose``, ``ndarray.trace``,
++``ndarray.round`` and ``ndarray.take`` (as well as the corresponding NumPy
++functions ``np.argmax``, ``np.argmin``, ``np.choose``, ``np.trace``,
++``np.round`` and ``np.take``) now return the array passed in as ``out``
++unchanged, rather than unpacking a 0d array to a scalar.  This makes these
++functions consistent with the behaviour of ufuncs, which also return the
++``out`` argument by identity.
+diff --git a/numpy/core/src/multiarray/arrayobject.h b/numpy/core/src/multiarray/arrayobject.h
+index 9b74944..c8e79b4 100644
+--- a/numpy/core/src/multiarray/arrayobject.h
++++ b/numpy/core/src/multiarray/arrayobject.h
+@@ -15,6 +15,15 @@ array_richcompare(PyArrayObject *self, PyObject *other, int cmp_op);
+ NPY_NO_EXPORT int
+ array_might_be_written(PyArrayObject *obj);
+ 
++/*
++ * Just like `PyArray_Return`, but returns the array itself (and not a
++ * scalar) when an ``out`` array was given, so that the ``out`` array is
++ * returned by identity.
++ * Steals a reference to `mp` as `PyArray_Return` does.
++ */
++NPY_NO_EXPORT PyObject *
++PyArray_ReturnWithOut(PyArrayObject *mp, PyArrayObject *out);
++
+ /*
+  * This flag is used to mark arrays which we would like to, in the future,
+  * turn into views. It causes a warning to be issued on the first attempt to
+diff --git a/numpy/core/src/multiarray/methods.c b/numpy/core/src/multiarray/methods.c
+index 8a659fa..1ad3ce8 100644
+--- a/numpy/core/src/multiarray/methods.c
++++ b/numpy/core/src/multiarray/methods.c
+@@ -117,8 +117,9 @@ array_take(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_ClipmodeConverter, &mode))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)
+-                PyArray_TakeFrom(self, indices, dimension, out, mode));
++    return PyArray_ReturnWithOut(
++            (PyArrayObject *)PyArray_TakeFrom(self, indices, dimension, out,
++                                              mode), out);
+ }
+ 
+ static PyObject *
+@@ -274,7 +275,8 @@ array_argmax(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_ArgMax(self, axis, out));
++    return PyArray_ReturnWithOut(
++            (PyArrayObject *)PyArray_ArgMax(self, axis, out), out);
+ }
+ 
+ static PyObject *
+@@ -289,7 +291,8 @@ array_argmin(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_ArgMin(self, axis, out));
++    return PyArray_ReturnWithOut(
++            (PyArrayObject *)PyArray_ArgMin(self, axis, out), out);
+ }
+ 
+ static PyObject *
+@@ -1189,7 +1192,8 @@ array_choose(PyArrayObject *self, PyObject *args, PyObject *kwds)
+         return NULL;
+     }
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_Choose(self, choices, out, clipmode));
++    return PyArray_ReturnWithOut(
++            (PyArrayObject *)PyArray_Choose(self, choices, out, clipmode), out);
+ }
+ 
+ static PyObject *
+@@ -2326,7 +2330,9 @@ array_trace(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ 
+     rtype = _CHKTYPENUM(dtype);
+     Py_XDECREF(dtype);
+-    return PyArray_Return((PyArrayObject *)PyArray_Trace(self, offset, axis1, axis2, rtype, out));
++    return PyArray_ReturnWithOut(
++            (PyArrayObject *)PyArray_Trace(self, offset, axis1, axis2, rtype, out),
++            out);
+ }
+ 
+ #undef _CHKTYPENUM
+@@ -2411,7 +2417,8 @@ array_round(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out)) {
+         return NULL;
+     }
+-    return PyArray_Return((PyArrayObject *)PyArray_Round(self, decimals, out));
++    return PyArray_ReturnWithOut(
++            (PyArrayObject *)PyArray_Round(self, decimals, out), out);
+ }
+ 
+ 
+diff --git a/numpy/core/src/multiarray/scalarapi.c b/numpy/core/src/multiarray/scalarapi.c
+index 8a7139f..c7ebc37 100644
+--- a/numpy/core/src/multiarray/scalarapi.c
++++ b/numpy/core/src/multiarray/scalarapi.c
+@@ -828,3 +828,21 @@ PyArray_Return(PyArrayObject *mp)
+         return (PyObject *)mp;
+     }
+ }
++
++/*
++ * Return either an array or the appropriate Python object if the array
++ * is 0d and matches a Python type.
++ *
++ * This is a version of `PyArray_Return` which is used in situations where
++ * an ``out`` argument was passed in (as an array): In that case the array
++ * itself is returned rather than a 0d-array being unpacked to a scalar.
++ * This ensures that the ``out`` argument is returned by identity.
++ */
++NPY_NO_EXPORT PyObject *
++PyArray_ReturnWithOut(PyArrayObject *mp, PyArrayObject *out)
++{
++    if (out == NULL) {
++        return PyArray_Return(mp);
++    }
++    return (PyObject *)mp;
++}

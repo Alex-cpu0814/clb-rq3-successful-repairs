@@ -1,0 +1,43 @@
+diff --git a/junixsocket-native/src/main/c/receive.c b/junixsocket-native/src/main/c/receive.c
+index 89378b0..3bc5eb2 100644
+--- a/junixsocket-native/src/main/c/receive.c
++++ b/junixsocket-native/src/main/c/receive.c
+@@ -203,7 +203,9 @@ JNIEXPORT jint JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_read(
+     int ret = pollWithTimeout(env, fd, handle, 0);
+     if(ret < 1) {
+         if(ret == -1) {
+-            _throwErrnumException(env, errno, fd);
++            if(!(*env)->ExceptionCheck(env)) {
++                _throwErrnumException(env, errno, fd);
++            }
+             return -1;
+         }
+         int flags = fcntl(handle, F_GETFL);
+@@ -272,7 +274,9 @@ JNIEXPORT jint JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_receive
+         int ret = pollWithTimeout(env, fd, handle, hardTimeoutMillis);
+         if(ret < 1) {
+             if(ret == -1) {
+-                _throwErrnumException(env, errno, fd);
++                if(!(*env)->ExceptionCheck(env)) {
++                    _throwErrnumException(env, errno, fd);
++                }
+                 return -1;
+             }
+             int flags = fcntl(handle, F_GETFL);
+diff --git a/junixsocket-native/src/main/c/send.c b/junixsocket-native/src/main/c/send.c
+index bc5a921..55e7cf4 100644
+--- a/junixsocket-native/src/main/c/send.c
++++ b/junixsocket-native/src/main/c/send.c
+@@ -180,6 +180,12 @@ JNIEXPORT jint JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_write(
+ 
+     if(count == -1) {
+         if(errno == EAGAIN || errno == EWOULDBLOCK) {
++            if(!checkNonBlocking(handle, errno)) {
++                // timeout on blocking socket
++                _throwException(env, kExceptionSocketTimeoutException, "timeout");
++                return -1;
++            }
++            // non-blocking socket
+             return 0;
+         }
+ 

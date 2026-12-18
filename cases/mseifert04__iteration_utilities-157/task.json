@@ -1,0 +1,9 @@
+{
+  "instance_id": "mseifert04__iteration_utilities-157",
+  "repo": "MSeifert04/iteration_utilities",
+  "fix_commit": "099d342bd36b1e9a9a650480a9c640050f025216",
+  "base_commit": "914d2f8b38c3650f339f76531381d84c84162eaa",
+  "fix_commit_url": "https://github.com/MSeifert04/iteration_utilities/commit/099d342bd36b1e9a9a650480a9c640050f025216",
+  "gold_patch": "cases/mseifert04__iteration_utilities-157/gold.patch",
+  "gold_patch_sha256": "d3363fa1cde4d489902699900f846c5dd6857088a91735b60661d1fbc9e7be5a"
+}

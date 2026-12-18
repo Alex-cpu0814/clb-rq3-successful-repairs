@@ -1,0 +1,33 @@
+{
+  "python-pillow__pillow-7257": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "Tests/test_imagedraw.py::test_point_I16",
+          "Tests/test_imagefont.py::test_I16[Layout.BASIC]"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "Tests/test_imagedraw.py::test_sanity",
+          "Tests/test_imagefont.py::test_font_properties[Layout.BASIC]"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

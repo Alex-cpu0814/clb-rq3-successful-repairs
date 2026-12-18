@@ -1,0 +1,15 @@
+diff --git a/src/jep/pyembed.c b/src/jep/pyembed.c
+index a9f7299..998c252 100644
+--- a/src/jep/pyembed.c
++++ b/src/jep/pyembed.c
+@@ -1330,6 +1330,10 @@ static void pyembed_run_pyc(JepThread *jepThread,
+         return;
+     }
+     (void) PyMarshal_ReadLongFromFile(fp);
++#if PY_MAJOR_VERSION >= 3
++    /* Python 3 added the source size after the timestamp in .pyc files. */
++    (void) PyMarshal_ReadLongFromFile(fp);
++#endif
+     v = (PyObject *) (intptr_t) PyMarshal_ReadLastObjectFromFile(fp);
+     if (v == NULL || !PyCode_Check(v)) {
+         Py_XDECREF(v);

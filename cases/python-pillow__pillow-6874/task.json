@@ -1,0 +1,9 @@
+{
+  "instance_id": "python-pillow__pillow-6874",
+  "repo": "python-pillow/Pillow",
+  "fix_commit": "eb89e3a2b1833eb12124fb5f1f26f78342286143",
+  "base_commit": "c683f048eb117c572b8b4eee47a324aca165fea1",
+  "fix_commit_url": "https://github.com/python-pillow/Pillow/commit/eb89e3a2b1833eb12124fb5f1f26f78342286143",
+  "gold_patch": "cases/python-pillow__pillow-6874/gold.patch",
+  "gold_patch_sha256": "3e0766ebf08556a3d853c23922c0d22e72c975cd0ac5eab46b7309d5356c08b6"
+}

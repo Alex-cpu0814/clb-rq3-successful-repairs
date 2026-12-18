@@ -1,0 +1,44 @@
+diff --git a/junixsocket-native/src/main/c/receive.c b/junixsocket-native/src/main/c/receive.c
+index 0077dc2..204f944 100644
+--- a/junixsocket-native/src/main/c/receive.c
++++ b/junixsocket-native/src/main/c/receive.c
+@@ -201,8 +201,16 @@ JNIEXPORT jint JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_read(
+ 
+ #if defined(junixsocket_use_poll_for_read)
+     int ret = pollWithTimeout(env, fd, handle, 0);
+-    if(ret < 1) {
+-        return -1;
++    if (ret < 1) {
++        int flags = fcntl(handle, F_GETFL);
++        if (flags != -1 && (flags & O_NONBLOCK)) {
++            // non-blocking socket
++            return 0;
++        } else {
++            // timeout on blocking socket
++            _throwException(env, kExceptionSocketTimeoutException, "timeout");
++            return -1;
++        }
+     }
+ #endif
+ 
+diff --git a/junixsocket-native/src/main/c/send.c b/junixsocket-native/src/main/c/send.c
+index bc5a921..da33b16 100644
+--- a/junixsocket-native/src/main/c/send.c
++++ b/junixsocket-native/src/main/c/send.c
+@@ -180,7 +180,15 @@ JNIEXPORT jint JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_write(
+ 
+     if(count == -1) {
+         if(errno == EAGAIN || errno == EWOULDBLOCK) {
+-            return 0;
++            int flags = fcntl(handle, F_GETFL);
++            if (flags != -1 && (flags & O_NONBLOCK)) {
++                // non-blocking socket
++                return 0;
++            } else {
++                // timeout on blocking socket
++                _throwException(env, kExceptionSocketTimeoutException, "timeout");
++                return -1;
++            }
+         }
+ 
+         _throwErrnumException(env, errno, fd);

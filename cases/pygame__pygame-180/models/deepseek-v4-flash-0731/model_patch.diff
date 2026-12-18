@@ -1,0 +1,104 @@
+diff --git a/src/surface.c b/src/surface.c
+index aa6b7b9..adabb44 100644
+--- a/src/surface.c
++++ b/src/surface.c
+@@ -1985,13 +1985,36 @@ surf_get_abs_parent (PyObject *self)
+     return owner;
+ }
+ 
++static Uint32
++_read_pixel_value (SDL_Surface *surf, Uint8 *pixel)
++{
++    switch (surf->format->BytesPerPixel) {
++    case 1:
++        return (Uint32) *pixel;
++    case 2:
++        return (Uint32) *(Uint16 *) pixel;
++    case 3:
++#if SDL_BYTEORDER == SDL_LIL_ENDIAN
++        return (Uint32) pixel[0] | ((Uint32) pixel[1] << 8) |
++            ((Uint32) pixel[2] << 16);
++#else
++        return (Uint32) pixel[2] | ((Uint32) pixel[1] << 8) |
++            ((Uint32) pixel[0] << 16);
++#endif
++    case 4:
++        return *(Uint32 *) pixel;
++    default:
++        return 0;
++    }
++}
++
+ static PyObject *
+ surf_get_bounding_rect (PyObject *self, PyObject *args, PyObject *kwargs)
+ {
+     PyObject *rect;
+     SDL_Surface *surf = PySurface_AsSurface (self);
+-    SDL_PixelFormat *format = surf->format;
+-    Uint8 *pixels = (Uint8 *) surf->pixels;
++    SDL_PixelFormat *format;
++    Uint8 *pixels;
+     Uint8 *pixel;
+     int x, y;
+     int min_x, min_y, max_x, max_y;
+@@ -2009,6 +2032,12 @@ surf_get_bounding_rect (PyObject *self, PyObject *args, PyObject *kwargs)
+     if (!surf)
+         return RAISE (PyExc_SDLError, "display Surface quit");
+ 
++    format = surf->format;
++    if (format->BytesPerPixel < 1 || format->BytesPerPixel > 4)
++        return RAISE (PyExc_RuntimeError, "invalid color depth for surface");
++
++    pixels = (Uint8 *) surf->pixels;
++
+     if (!PySurface_Lock (self))
+         return RAISE (PyExc_SDLError, "could not lock surface");
+ 
+@@ -2019,11 +2048,6 @@ surf_get_bounding_rect (PyObject *self, PyObject *args, PyObject *kwargs)
+                      &keyr, &keyg, &keyb, &a);
+     }
+ 
+-    pixels = (Uint8 *) surf->pixels;
+-    if (SDL_BYTEORDER == SDL_BIG_ENDIAN) {
+-        pixels += format->BytesPerPixel - sizeof (Uint32);
+-    }
+-
+     min_y = 0;
+     min_x = 0;
+     max_x = surf->w;
+@@ -2033,7 +2057,7 @@ surf_get_bounding_rect (PyObject *self, PyObject *args, PyObject *kwargs)
+     for (y = max_y - 1; y >= min_y; --y) {
+         for (x = min_x; x < max_x; ++x) {
+             pixel = (pixels + y * surf->pitch) + x*format->BytesPerPixel;
+-            SDL_GetRGBA (*((Uint32*)pixel), surf->format, &r, &g, &b, &a);
++            SDL_GetRGBA (_read_pixel_value (surf, pixel), surf->format, &r, &g, &b, &a);
+             if ((a >= min_alpha && has_colorkey == 0) ||
+                 (has_colorkey != 0 && (r != keyr || g != keyg || b != keyb))) {
+                 found_alpha = 1;
+@@ -2049,7 +2073,7 @@ surf_get_bounding_rect (PyObject *self, PyObject *args, PyObject *kwargs)
+     for (x = max_x - 1; x >= min_x; --x) {
+         for (y = min_y; y < max_y; ++y) {
+             pixel = (pixels + y * surf->pitch) + x*format->BytesPerPixel;
+-            SDL_GetRGBA (*((Uint32*)pixel), surf->format, &r, &g, &b, &a);
++            SDL_GetRGBA (_read_pixel_value (surf, pixel), surf->format, &r, &g, &b, &a);
+             if ((a >= min_alpha && has_colorkey == 0) ||
+                 (has_colorkey != 0 && (r != keyr || g != keyg || b != keyb))) {
+                 found_alpha = 1;
+@@ -2066,7 +2090,7 @@ surf_get_bounding_rect (PyObject *self, PyObject *args, PyObject *kwargs)
+         min_y = y;
+         for (x = min_x; x < max_x; ++x) {
+             pixel = (pixels + y * surf->pitch) + x*format->BytesPerPixel;
+-            SDL_GetRGBA (*((Uint32*)pixel), surf->format, &r, &g, &b, &a);
++            SDL_GetRGBA (_read_pixel_value (surf, pixel), surf->format, &r, &g, &b, &a);
+             if ((a >= min_alpha && has_colorkey == 0) ||
+                 (has_colorkey != 0 && (r != keyr || g != keyg || b != keyb))) {
+                 found_alpha = 1;
+@@ -2082,7 +2106,7 @@ surf_get_bounding_rect (PyObject *self, PyObject *args, PyObject *kwargs)
+         min_x = x;
+         for (y = min_y; y < max_y; ++y) {
+             pixel = (pixels + y * surf->pitch) + x*format->BytesPerPixel;
+-            SDL_GetRGBA (*((Uint32*)pixel), surf->format, &r, &g, &b, &a);
++            SDL_GetRGBA (_read_pixel_value (surf, pixel), surf->format, &r, &g, &b, &a);
+             if ((a >= min_alpha && has_colorkey == 0) ||
+                 (has_colorkey != 0 && (r != keyr || g != keyg || b != keyb))) {
+                 found_alpha = 1;

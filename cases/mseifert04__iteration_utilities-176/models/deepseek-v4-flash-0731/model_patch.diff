@@ -1,0 +1,82 @@
+diff --git a/src/deepflatten.c b/src/deepflatten.c
+index 3440fa4..9f5710d 100644
+--- a/src/deepflatten.c
++++ b/src/deepflatten.c
+@@ -285,12 +285,49 @@ deepflatten_setstate(PyIUObject_DeepFlatten *self,
+     PyObject *iteratorlist;
+     Py_ssize_t currentdepth;
+     int isstring;
++    Py_ssize_t i;
+ 
+     if (!PyArg_ParseTuple(state, "Oni",
+                           &iteratorlist, &currentdepth, &isstring)) {
+         return NULL;
+     }
+ 
++    if (!PyList_Check(iteratorlist)) {
++        PyErr_SetString(PyExc_TypeError,
++                        "deepflatten: iteratorlist must be a list");
++        return NULL;
++    }
++
++    for (i=0 ; i < PyList_GET_SIZE(iteratorlist) ; i++) {
++        PyObject *item = PyList_GET_ITEM(iteratorlist, i);
++        if (item != Py_None && !PyIter_Check(item)) {
++            PyErr_SetString(PyExc_TypeError,
++                            "deepflatten: iteratorlist must only contain "
++                            "iterators");
++            return NULL;
++        }
++    }
++
++    if (currentdepth < -1) {
++        PyErr_Format(PyExc_ValueError,
++                     "deepflatten: currentdepth must not be less than -1");
++        return NULL;
++    }
++    if (currentdepth >= PyList_GET_SIZE(iteratorlist)) {
++        PyErr_Format(PyExc_ValueError,
++                     "deepflatten: currentdepth must be smaller than "
++                     "len(iteratorlist)");
++        return NULL;
++    }
++
++    if (currentdepth >= 0 &&
++            PyList_GET_ITEM(iteratorlist, currentdepth) == Py_None) {
++        PyErr_SetString(PyExc_TypeError,
++                        "deepflatten: iteratorlist must contain an iterator "
++                        "at currentdepth");
++        return NULL;
++    }
++
+     Py_CLEAR(self->iteratorlist);
+     Py_XINCREF(iteratorlist);
+     self->iteratorlist = iteratorlist;
+@@ -299,6 +336,19 @@ deepflatten_setstate(PyIUObject_DeepFlatten *self,
+     Py_RETURN_NONE;
+ }
+ 
++/******************************************************************************
++ * Copy
++ *****************************************************************************/
++
++static PyObject *
++deepflatten_copy(PyIUObject_DeepFlatten *self,
++                 PyObject *unused)
++{
++    PyErr_SetString(PyExc_TypeError,
++                    "cannot copy deepflatten iterator");
++    return NULL;
++}
++
+ /******************************************************************************
+  * Methods
+  *****************************************************************************/
+@@ -306,6 +356,7 @@ deepflatten_setstate(PyIUObject_DeepFlatten *self,
+ static PyMethodDef deepflatten_methods[] = {
+     {"__reduce__", (PyCFunction)deepflatten_reduce, METH_NOARGS, PYIU_reduce_doc},
+     {"__setstate__", (PyCFunction)deepflatten_setstate, METH_O, PYIU_setstate_doc},
++    {"__copy__", (PyCFunction)deepflatten_copy, METH_NOARGS, NULL},
+     {NULL, NULL}
+ };
+ 

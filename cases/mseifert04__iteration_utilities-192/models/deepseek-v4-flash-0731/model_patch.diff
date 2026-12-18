@@ -1,0 +1,36 @@
+diff --git a/src/deepflatten.c b/src/deepflatten.c
+index 2caea97..9bf0dd0 100644
+--- a/src/deepflatten.c
++++ b/src/deepflatten.c
+@@ -118,6 +118,7 @@ static PyObject *
+ deepflatten_next(PyIUObject_DeepFlatten *self)
+ {
+     PyObject *activeiterator, *item, *temp;
++    int is_instance = 0;
+ 
+     if (self->currentdepth < 0) {
+         return NULL;
+@@ -167,13 +168,21 @@ deepflatten_next(PyIUObject_DeepFlatten *self)
+ 
+         /* First check if the item is an instance of the ignored types, if
+            it is, then simply return it. */
+-        } else if (self->ignore && PyObject_IsInstance(item, self->ignore)) {
++        } else if (self->ignore &&
++                   (is_instance = PyObject_IsInstance(item, self->ignore)) == -1) {
++            Py_DECREF(item);
++            return NULL;
++        } else if (self->ignore && is_instance == 1) {
+             return item;
+ 
+         /* If types is given then check if it's an instance thereof and if
+            so replace activeiterator, otherwise return the item. */
+         } else if (self->types) {
+-            if (PyObject_IsInstance(item, self->types)) {
++            is_instance = PyObject_IsInstance(item, self->types);
++            if (is_instance == -1) {
++                Py_DECREF(item);
++                return NULL;
++            } else if (is_instance == 1) {
+                 /* Check if it's a builtin-string-type and if so set
+                    "isstring". Check for the exact type because sub types might
+                    have custom __iter__ methods, better not to interfere with

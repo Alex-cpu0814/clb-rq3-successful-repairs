@@ -1,0 +1,19 @@
+diff --git a/numpy/core/src/multiarray/compiled_base.c b/numpy/core/src/multiarray/compiled_base.c
+index c380676..26ed29c 100644
+--- a/numpy/core/src/multiarray/compiled_base.c
++++ b/numpy/core/src/multiarray/compiled_base.c
+@@ -949,6 +949,14 @@ ravel_multi_index_loop(int ravel_ndim, npy_intp *ravel_dims,
+         for (i = 0; i < ravel_ndim; ++i) {
+             m = ravel_dims[i];
+             j = *(npy_intp *)coords[i];
++            if (m == 0) {
++                /*
++                 * No index is valid for a zero sized dimension, so the
++                 * coordinates can never be mapped into the given dims.
++                 */
++                invalid = 1;
++                goto end_while;
++            }
+             switch (modes[i]) {
+                 case NPY_RAISE:
+                     if (j < 0 || j >= m) {

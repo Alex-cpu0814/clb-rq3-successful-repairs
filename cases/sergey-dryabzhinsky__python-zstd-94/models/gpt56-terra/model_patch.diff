@@ -1,0 +1,86 @@
+diff --git a/src/python-zstd.c b/src/python-zstd.c
+index b418178..bb581a5 100644
+--- a/src/python-zstd.c
++++ b/src/python-zstd.c
+@@ -139,10 +139,13 @@ static PyObject *py_zstd_uncompress(PyObject* self, PyObject *args)
+ 
+     PyObject    *result;
+     const char  *source;
++    const char  *frame_source;
+     Py_ssize_t  source_size;
+-    uint64_t    dest_size;
+-    char        error = 0;
++    size_t      remaining_size;
++    uint64_t    dest_size = 0;
++    size_t      frame_compressed_size;
+     size_t      cSize;
++    int         error = 0;
+ 
+ #if PY_MAJOR_VERSION >= 3
+     if (!PyArg_ParseTuple(args, "y#", &source, &source_size))
+@@ -152,18 +155,61 @@ static PyObject *py_zstd_uncompress(PyObject* self, PyObject *args)
+         return NULL;
+ #endif
+ 
+-    dest_size = (uint64_t) ZSTD_getFrameContentSize(source, source_size);
+-    if (dest_size == ZSTD_CONTENTSIZE_UNKNOWN || dest_size == ZSTD_CONTENTSIZE_ERROR) {
++    if (source_size == 0) {
+         PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
+         return NULL;
+     }
+-    result = PyBytes_FromStringAndSize(NULL, dest_size);
++
++    frame_source = source;
++    remaining_size = (size_t) source_size;
++    while (remaining_size > 0) {
++        unsigned long long frame_content_size;
++        unsigned int magic;
++        int is_skippable;
++
++        frame_compressed_size = ZSTD_findFrameCompressedSize(frame_source, remaining_size);
++        if (ZSTD_isError(frame_compressed_size) || frame_compressed_size == 0 || frame_compressed_size > remaining_size) {
++            PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
++            return NULL;
++        }
++
++        magic = 0;
++        if (remaining_size >= 4) {
++            magic = (unsigned int)(unsigned char)frame_source[0]
++                  | ((unsigned int)(unsigned char)frame_source[1] << 8)
++                  | ((unsigned int)(unsigned char)frame_source[2] << 16)
++                  | ((unsigned int)(unsigned char)frame_source[3] << 24);
++        }
++        is_skippable = (magic & ZSTD_MAGIC_SKIPPABLE_MASK) == ZSTD_MAGIC_SKIPPABLE_START;
++
++        if (!is_skippable) {
++            frame_content_size = ZSTD_getFrameContentSize(frame_source, remaining_size);
++            if (frame_content_size == ZSTD_CONTENTSIZE_UNKNOWN || frame_content_size == ZSTD_CONTENTSIZE_ERROR) {
++                PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
++                return NULL;
++            }
++            if (frame_content_size > (unsigned long long)((uint64_t)-1 - dest_size)) {
++                PyErr_Format(ZstdError, "Decompressed data is too large.");
++                return NULL;
++            }
++            dest_size += (uint64_t)frame_content_size;
++        }
++
++        frame_source += frame_compressed_size;
++        remaining_size -= frame_compressed_size;
++    }
++
++    if (dest_size > (uint64_t)PY_SSIZE_T_MAX) {
++        PyErr_Format(ZstdError, "Decompressed data is too large.");
++        return NULL;
++    }
++    result = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)dest_size);
+ 
+     if (result != NULL) {
+         char *dest = PyBytes_AS_STRING(result);
+ 
+         Py_BEGIN_ALLOW_THREADS
+-        cSize = ZSTD_decompress(dest, dest_size, source, source_size);
++        cSize = ZSTD_decompress(dest, (size_t)dest_size, source, (size_t)source_size);
+         Py_END_ALLOW_THREADS
+ 
+         if (ZSTD_isError(cSize)) {

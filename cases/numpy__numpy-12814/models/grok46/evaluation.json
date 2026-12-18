@@ -1,0 +1,32 @@
+{
+  "numpy__numpy-12814": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "numpy/core/tests/test_multiarray.py::TestWritebackIfCopy::test_insert_noncontiguous"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "numpy/core/tests/test_multiarray.py::TestWritebackIfCopy::test_put_noncontiguous",
+          "numpy/core/tests/test_multiarray.py::TestWritebackIfCopy::test_putmask_noncontiguous"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

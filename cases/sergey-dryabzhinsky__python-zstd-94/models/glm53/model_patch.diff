@@ -1,0 +1,142 @@
+diff --git a/README.rst b/README.rst
+index 357834a..f870958 100644
+--- a/README.rst
++++ b/README.rst
+@@ -147,6 +147,10 @@ ZSTD_uncompress (data): string|bytes
+ 
+   * **data**: string|bytes - input compressed data block, length limited by 2Gb by Python API
+ 
++  Input data can contain multiple frames (as it possible by Zstandard format).
++  Content of all frames is decompressed and concatenated in order of frames.
++  Every frame must have the content size field in its frame header, otherwise Error is raised.
++
+   Aliases: *decompress(...)*, *uncompress(...)*, *loads(...)*
+ 
+   Since: 0.1
+diff --git a/src/python-zstd.c b/src/python-zstd.c
+index b418178..38b2a6d 100644
+--- a/src/python-zstd.c
++++ b/src/python-zstd.c
+@@ -129,10 +129,80 @@ static PyObject *py_zstd_compress_mt(PyObject* self, PyObject *args)
+     return result;
+ }
+ 
++/**
++ * @internal
++ *
++ * Iterate over all frames of the input data and gather the total decompressed
++ * content size.
++ *
++ * Input data may contain multiple frames (and also skippable frames),
++ * as produced by the zstandard library itself, by some external tool or by
++ * multithreaded compression.
++ * ZSTD_getFrameContentSize() reports the size of the first frame only,
++ * so every frame must be inspected and sizes accumulated.
++ *
++ * @param source        - input compressed data
++ * @param source_size   - size of the input data
++ *
++ * @return total decompressed size of the all frames content,
++ *         or PYZSTD_DEST_SIZE_ERROR if it can not be determined:
++ *         - data is invalid (truncated, corrupted);
++ *         - at least one frame does not have the content size field in its header.
++ */
++static uint64_t py_zstd_input_dest_size(const char* source, Py_ssize_t source_size)
++{
++    uint64_t dest_size = 0;
++    uint64_t frame_content_size;
++    size_t frame_size;
++    size_t remaining_size = (size_t)source_size;
++    const char* frame = source;
++
++    /* Minimal frame header prefix: magic number and frame header descriptor */
++    while (remaining_size >= PYZSTD_FRAME_HEADER_SIZE_PREFIX) {
++
++        frame_size = ZSTD_findFrameCompressedSize(frame, remaining_size);
++        if (ZSTD_isError(frame_size)) {
++            /* Not a frame or frame is truncated */
++            return PYZSTD_DEST_SIZE_ERROR;
++        }
++        if (frame_size == 0 || frame_size > remaining_size) {
++            /* Must not happen, but prevent infinite loop on bogus input */
++            return PYZSTD_DEST_SIZE_ERROR;
++        }
++
++        frame_content_size = ZSTD_getFrameContentSize(frame, frame_size);
++        if (frame_content_size == ZSTD_CONTENTSIZE_ERROR) {
++            return PYZSTD_DEST_SIZE_ERROR;
++        }
++        if (frame_content_size == ZSTD_CONTENTSIZE_UNKNOWN) {
++            /* Size of the frame content is not known in advance */
++            return PYZSTD_DEST_SIZE_ERROR;
++        }
++
++        /* Prevent integer overflow, should not happen with real data */
++        if (frame_content_size > (uint64_t)(PY_SSIZE_T_MAX - dest_size)) {
++            return PYZSTD_DEST_SIZE_ERROR;
++        }
++
++        dest_size += frame_content_size;
++
++        frame += frame_size;
++        remaining_size -= frame_size;
++    }
++
++    /* All input data must be consumed by whole frames */
++    if (remaining_size != 0) {
++        return PYZSTD_DEST_SIZE_ERROR;
++    }
++
++    return dest_size;
++}
++
+ /**
+  * New more interoperable function
+  * Uses origin zstd header, nothing more
+  * Simple version: not for streaming, no dict support, full block decompression
++ * Support multiple frames in the input data
+  */
+ static PyObject *py_zstd_uncompress(PyObject* self, PyObject *args)
+ {
+@@ -152,8 +222,9 @@ static PyObject *py_zstd_uncompress(PyObject* self, PyObject *args)
+         return NULL;
+ #endif
+ 
+-    dest_size = (uint64_t) ZSTD_getFrameContentSize(source, source_size);
+-    if (dest_size == ZSTD_CONTENTSIZE_UNKNOWN || dest_size == ZSTD_CONTENTSIZE_ERROR) {
++    /* Gather the decompressed size over the all frames in the input data */
++    dest_size = py_zstd_input_dest_size(source, source_size);
++    if (dest_size == PYZSTD_DEST_SIZE_ERROR) {
+         PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
+         return NULL;
+     }
+diff --git a/src/python-zstd.h b/src/python-zstd.h
+index 05b0ae7..071bc60 100644
+--- a/src/python-zstd.h
++++ b/src/python-zstd.h
+@@ -102,7 +102,7 @@ Optional arg threads is the number of worker threads, from 0 to 200. 0 - auto-tu
+ Input data length limited by 2Gb by Python API.\n\
+ Raises a zstd.Error exception if any error occurs."
+ 
+-#define UNCOMPRESS_DOCSTRING    "decompress("PY_BYTESTR_TYPE"): string -- Returns uncompressed string.\n\nRaises a zstd.Error exception if any error occurs."
++#define UNCOMPRESS_DOCSTRING    "decompress("PY_BYTESTR_TYPE"): string -- Returns uncompressed string.\n\nInput data can contain multiple frames, decompressed content of all frames is concatenated.\n\nRaises a zstd.Error exception if any error occurs."
+ 
+ #define VERSION_DOCSTRING       "version(): string -- Returns this module version as string."
+ #define ZSTD_VERSION_DOCSTRING  "ZSTD_version(): string -- Returns ZSTD library version as string."
+@@ -152,6 +152,16 @@ typedef unsigned long long  U64;
+ # endif /* _MSC_VER >= 1600 */
+ #endif
+ 
++/*-=====  Helpers  =====-*/
++
++/* Error marker returned by internal helper functions to indicate that
++ * the decompressed size of the input data can not be determined. */
++#define PYZSTD_DEST_SIZE_ERROR  ((uint64_t)(0ULL - 1))
++
++/* Minimal size of the frame header prefix: 4 bytes of magic number
++ * followed by 1 byte of frame header descriptor. */
++#define PYZSTD_FRAME_HEADER_SIZE_PREFIX  5
++
+ #if defined(__SUNPRO_C) || defined(__hpux) || defined(_AIX)
+ #define inline
+ #endif

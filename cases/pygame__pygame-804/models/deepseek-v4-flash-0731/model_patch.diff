@@ -1,0 +1,88 @@
+diff --git a/src_c/event.c b/src_c/event.c
+index a4ae2d7..a740964 100644
+--- a/src_c/event.c
++++ b/src_c/event.c
+@@ -1280,6 +1280,26 @@ _pg_event_append_to_list(PyObject *list, SDL_Event *event)
+     return 1;
+ }
+ 
++static int
++_pg_event_get_type(PyObject *list, int type)
++{
++    SDL_Event event;
++    int result;
++
++    for (;;) {
++        result = SDL_PeepEvents(&event, 1, SDL_GETEVENT, type, type);
++        if (result < 0) {
++            PyErr_SetString(pgExc_SDLError, SDL_GetError());
++            Py_DECREF(list);
++            return 0;
++        }
++        if (result == 0)
++            return 1;
++        if (!_pg_event_append_to_list(list, &event))
++            return 0;
++    }
++}
++
+ static PyObject *
+ pg_event_get(PyObject *self, PyObject *args)
+ {
+@@ -1316,21 +1336,15 @@ pg_event_get(PyObject *self, PyObject *args)
+                     PyExc_TypeError,
+                     "type sequence must contain valid event types");
+             }
+-            if (SDL_PeepEvents(&event, 1, SDL_GETEVENT, val, val) < 0) {
+-                Py_DECREF(list);
+-                return RAISE(pgExc_SDLError, SDL_GetError());
+-            }
+-            if(!_pg_event_append_to_list(list, &event))
++            if (!_pg_event_get_type(list, val))
+                 return NULL;
+         }
++        return list;
+     }
+     else if (pg_IntFromObj(type, &val)) {
+-        if (SDL_PeepEvents(&event, 1, SDL_GETEVENT, val, val) < 0) {
+-            Py_DECREF(list);
+-            return RAISE(pgExc_SDLError, SDL_GetError());
+-        }
+-        if(!_pg_event_append_to_list(list, &event))
++        if (!_pg_event_get_type(list, val))
+             return NULL;
++        return list;
+     }
+ 
+     Py_DECREF(list);
+@@ -1381,8 +1395,13 @@ pg_event_peek(PyObject *self, PyObject *args)
+     SDL_PumpEvents();
+     result = SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, mask);
+ 
+-    if (noargs)
+-        return pgEvent_New(&event);
++    if (noargs) {
++        if (result < 0)
++            return RAISE(pgExc_SDLError, SDL_GetError());
++        if (result == 1)
++            return pgEvent_New(&event);
++        Py_RETURN_FALSE;
++    }
+     return PyInt_FromLong(result == 1);
+ }
+ #else /* IS_SDLv2 */
+@@ -1403,9 +1422,12 @@ pg_event_peek(PyObject *self, PyObject *args)
+     SDL_PumpEvents();
+ 
+     if (PyTuple_Size(args) == 0) {
+-        if (SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) < 0)
++        result = SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
++        if (result < 0)
+             return RAISE(pgExc_SDLError, SDL_GetError());
+-        return pgEvent_New(&event);
++        if (result == 1)
++            return pgEvent_New(&event);
++        Py_RETURN_FALSE;
+     }
+ 
+     type = PyTuple_GET_ITEM(args, 0);

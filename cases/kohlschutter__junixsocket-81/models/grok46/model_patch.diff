@@ -1,0 +1,83 @@
+diff --git a/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c b/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
+index fc32a4e..0c7b2bf 100644
+--- a/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
++++ b/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
+@@ -113,6 +113,9 @@ typedef struct sockaddr_un
+ #include <sys/types.h>
+ #include <unistd.h>
+ #include <stdbool.h>
++#if defined(__linux__)
++#  include <sys/syscall.h>
++#endif
+ 
+ #ifndef FIONREAD
+ #include <sys/filio.h>
+@@ -185,6 +188,41 @@ typedef unsigned long socklen_t; /* 64-bits */
+ #  define socket_errno errno
+ #endif
+ 
++#if defined(__linux__)
++#  if !defined(AT_FDCWD)
++#    define AT_FDCWD -100
++#  endif
++// Some Linux systems/glibc versions do not export "stat" as a dynamic symbol
++// (or only as a GLIBC_2.33+ symbol). Calling libc's stat() then fails with
++// "undefined symbol: stat" at runtime, especially with the ".nodeps" library
++// and on older glibc (< 2.14 / pre-2.33). Invoke the syscall directly.
++// Prefer *at / stat64 variants so 32-bit builds fill the modern struct stat.
++static int junixsocket_stat(const char *pathname, struct stat *statbuf)
++{
++#  if defined(SYS_newfstatat)
++    return (int)syscall(SYS_newfstatat, AT_FDCWD, pathname, statbuf, 0);
++#  elif defined(__NR_newfstatat)
++    return (int)syscall(__NR_newfstatat, AT_FDCWD, pathname, statbuf, 0);
++#  elif defined(SYS_fstatat64)
++    return (int)syscall(SYS_fstatat64, AT_FDCWD, pathname, statbuf, 0);
++#  elif defined(__NR_fstatat64)
++    return (int)syscall(__NR_fstatat64, AT_FDCWD, pathname, statbuf, 0);
++#  elif defined(SYS_stat64)
++    return (int)syscall(SYS_stat64, pathname, statbuf);
++#  elif defined(__NR_stat64)
++    return (int)syscall(__NR_stat64, pathname, statbuf);
++#  elif defined(SYS_stat)
++    return (int)syscall(SYS_stat, pathname, statbuf);
++#  elif defined(__NR_stat)
++    return (int)syscall(__NR_stat, pathname, statbuf);
++#  else
++    return stat(pathname, statbuf);
++#  endif
++}
++#else
++#  define junixsocket_stat(pathname, statbuf) stat(pathname, statbuf)
++#endif
++
+ typedef enum {
+     kExceptionSocketException = 0,
+     kExceptionSocketTimeoutException,
+@@ -696,7 +734,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_accept(
+         struct stat fdStat;
+ 
+         // It's OK when the file's gone, but not OK if it refers to another inode.
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == 0) {
+             ino_t statInode = fdStat.st_ino;
+ 
+@@ -986,7 +1024,7 @@ JNIEXPORT jlong JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_bind(
+         inode = 0;
+     } else {
+ #if !defined(_WIN32)
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == -1) {
+             myErr = errno;
+             _closeFd(env, fd, serverHandle);
+@@ -1115,7 +1153,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_connect(
+         struct stat fdStat;
+ 
+         // It's OK when the file's gone, but not OK if it refers to another inode.
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == 0) {
+             ino_t statInode = fdStat.st_ino;
+ 

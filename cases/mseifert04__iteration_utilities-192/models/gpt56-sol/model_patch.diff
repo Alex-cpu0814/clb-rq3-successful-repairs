@@ -1,0 +1,55 @@
+diff --git a/src/deepflatten.c b/src/deepflatten.c
+index 2caea97..7bad5f9 100644
+--- a/src/deepflatten.c
++++ b/src/deepflatten.c
+@@ -118,6 +118,7 @@ static PyObject *
+ deepflatten_next(PyIUObject_DeepFlatten *self)
+ {
+     PyObject *activeiterator, *item, *temp;
++    int is_instance;
+ 
+     if (self->currentdepth < 0) {
+         return NULL;
+@@ -157,6 +158,20 @@ deepflatten_next(PyIUObject_DeepFlatten *self)
+             continue;
+         }
+ 
++        /* Check if the item is an instance of the ignored types, if it is,
++           then simply return it. */
++        if (!(self->depth >= 0 && self->currentdepth >= self->depth) &&
++                !self->isstring && self->ignore) {
++            is_instance = PyObject_IsInstance(item, self->ignore);
++            if (is_instance < 0) {
++                Py_DECREF(item);
++                return NULL;
++            }
++            if (is_instance) {
++                return item;
++            }
++        }
++
+         /* If the currentdepth exceeds the specified depth just return. */
+         if (self->depth >= 0 && self->currentdepth >= self->depth) {
+             return item;
+@@ -165,15 +180,15 @@ deepflatten_next(PyIUObject_DeepFlatten *self)
+         } else if (self->isstring) {
+             return item;
+ 
+-        /* First check if the item is an instance of the ignored types, if
+-           it is, then simply return it. */
+-        } else if (self->ignore && PyObject_IsInstance(item, self->ignore)) {
+-            return item;
+-
+         /* If types is given then check if it's an instance thereof and if
+            so replace activeiterator, otherwise return the item. */
+         } else if (self->types) {
+-            if (PyObject_IsInstance(item, self->types)) {
++            is_instance = PyObject_IsInstance(item, self->types);
++            if (is_instance < 0) {
++                Py_DECREF(item);
++                return NULL;
++            }
++            if (is_instance) {
+                 /* Check if it's a builtin-string-type and if so set
+                    "isstring". Check for the exact type because sub types might
+                    have custom __iter__ methods, better not to interfere with

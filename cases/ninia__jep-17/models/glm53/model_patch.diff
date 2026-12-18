@@ -1,0 +1,281 @@
+diff --git a/src/jep/pyjobject.c b/src/jep/pyjobject.c
+index e4f3f9f..c793ef7 100755
+--- a/src/jep/pyjobject.c
++++ b/src/jep/pyjobject.c
+@@ -82,6 +82,208 @@ static jmethodID classGetFields  = 0;
+ static jmethodID classGetName    = 0;
+ static PyObject *classnamePyJMethodsDict = NULL;
+ 
++/*
++ * The value cached in classnamePyJMethodsDict is a two item tuple. The first
++ * item is the java.lang.Class object the pyjmethods were reflected from and
++ * the second item is the list of pyjmethods.
++ */
++#define PYJOBJECT_CACHE_CLASS   0
++#define PYJOBJECT_CACHE_METHODS 1
++
++
++/*
++ * Wraps a java.lang.Class object in a Python object so that it can be stored
++ * in the cache of pyjmethods. The Class is retained with a global reference,
++ * which is released by pyjobject_delete_cached_class().
++ *
++ * Returns a new reference or NULL on error.
++ */
++static PyObject* pyjobject_cache_class(JNIEnv *env, jclass clazz) {
++    PyObject *classHolder = NULL;
++    jclass    globalRef   = NULL;
++
++    globalRef = (jclass) (*env)->NewGlobalRef(env, clazz);
++    if(globalRef == NULL) {
++        PyErr_NoMemory();
++        return NULL;
++    }
++
++#if PY_MAJOR_VERSION >= 3
++    classHolder = PyCapsule_New((void *) globalRef, NULL, NULL);
++#else
++    classHolder = (PyObject *) PyCObject_FromVoidPtr((void *) globalRef,
++                                                     NULL);
++#endif
++    if(classHolder == NULL)
++        (*env)->DeleteGlobalRef(env, globalRef);
++
++    return classHolder;
++}
++
++
++/*
++ * Retrieves the java.lang.Class object that was retained by
++ * pyjobject_cache_class(). Returns NULL if the Class could not be retrieved.
++ */
++static jclass pyjobject_get_cached_class(PyObject *classHolder) {
++    if(classHolder == NULL)
++        return NULL;
++
++#if PY_MAJOR_VERSION >= 3
++    if(!PyCapsule_CheckExact(classHolder))
++        return NULL;
++    return (jclass) PyCapsule_GetPointer(classHolder, NULL);
++#else
++    if(!PyCObject_Check(classHolder))
++        return NULL;
++    return (jclass) PyCObject_AsVoidPtr(classHolder);
++#endif
++}
++
++
++/*
++ * Releases the global reference to the java.lang.Class object retained by
++ * pyjobject_cache_class().
++ */
++static void pyjobject_delete_cached_class(JNIEnv *env, PyObject *classHolder) {
++    jclass cachedClass = NULL;
++
++    cachedClass = pyjobject_get_cached_class(classHolder);
++    if(cachedClass != NULL)
++        (*env)->DeleteGlobalRef(env, cachedClass);
++}
++
++
++/*
++ * Retrieves the list of pyjmethods that was reflected from the Class object
++ * of pyjob. The cache entry is only usable if the Class object the methods
++ * were reflected from is the same Class object as the one being wrapped now.
++ * A class name can be loaded by more than one class loader, e.g. in an OSGi
++ * environment after a bundle redeploy, and two such Classes are not
++ * assignable to each other even though they have the same name.
++ *
++ * Returns a new reference to the list of pyjmethods, or NULL if there is no
++ * cache entry for this Class. Stale cache entries are removed by
++ * pyjobject_cache_methods().
++ */
++static PyObject* pyjobject_get_cached_methods(JNIEnv *env,
++                                              PyJobject_Object *pyjob,
++                                              PyObject *pyClassName) {
++    PyObject *cacheEntry  = NULL;
++    PyObject *methodList  = NULL;
++    PyObject *classHolder = NULL;
++    jclass    cachedClass = NULL;
++
++    if(classnamePyJMethodsDict == NULL)
++        return NULL;
++
++    cacheEntry = PyDict_GetItem(classnamePyJMethodsDict, pyClassName);
++    if(cacheEntry == NULL)
++        return NULL;
++
++    if(!PyTuple_Check(cacheEntry) || PyTuple_GET_SIZE(cacheEntry) != 2)
++        return NULL;
++
++    classHolder = PyTuple_GET_ITEM(cacheEntry, PYJOBJECT_CACHE_CLASS);
++    cachedClass = pyjobject_get_cached_class(classHolder);
++    if(cachedClass == NULL)
++        return NULL;
++
++    /*
++     * Java class names are unique within a class loader, so if the Class
++     * object differs then the class was loaded by a different class loader
++     * and the cache entry must not be reused.
++     */
++    if(!(*env)->IsSameObject(env, cachedClass, pyjob->clazz))
++        return NULL;
++
++    methodList = PyTuple_GET_ITEM(cacheEntry, PYJOBJECT_CACHE_METHODS);
++    if(!PyList_Check(methodList))
++        return NULL;
++
++    Py_INCREF(methodList);
++    return methodList;
++}
++
++
++/*
++ * Removes the cache entry for a class name. The Class object the pyjmethods
++ * were reflected from is released, which allows the class loader it came
++ * from to be garbage collected once the pyjmethods are no longer in use.
++ */
++static void pyjobject_discard_cached_methods(JNIEnv *env,
++                                             PyObject *pyClassName) {
++    PyObject *cacheEntry  = NULL;
++    PyObject *classHolder = NULL;
++
++    if(classnamePyJMethodsDict == NULL)
++        return;
++
++    cacheEntry = PyDict_GetItem(classnamePyJMethodsDict, pyClassName);
++    if(cacheEntry == NULL)
++        return;
++
++    // retain the Class object while the cache entry is removed
++    if(PyTuple_Check(cacheEntry) && PyTuple_GET_SIZE(cacheEntry) == 2) {
++        classHolder = PyTuple_GET_ITEM(cacheEntry, PYJOBJECT_CACHE_CLASS);
++        Py_INCREF(classHolder);
++    }
++
++    if(PyDict_DelItem(classnamePyJMethodsDict, pyClassName) != 0)
++        PyErr_Clear();
++
++    if(classHolder != NULL) {
++        pyjobject_delete_cached_class(env, classHolder);
++        Py_DECREF(classHolder);
++    }
++}
++
++
++/*
++ * Stores the list of pyjmethods reflected from the Class object of pyjob in
++ * the cache of pyjmethods. Any cache entry for a previous Class object with
++ * the same class name is discarded so that the pyjmethods are reflected again
++ * from the current Class and the class loader the previous Class came from is
++ * not pinned in memory.
++ *
++ * Returns 0 on success or -1 on error.
++ */
++static int pyjobject_cache_methods(JNIEnv *env,
++                                   PyJobject_Object *pyjob,
++                                   PyObject *pyClassName,
++                                   PyObject *pyjMethodList) {
++    PyObject *classHolder = NULL;
++    PyObject *cacheEntry  = NULL;
++    int       ret         = -1;
++
++    if(classnamePyJMethodsDict == NULL) {
++        classnamePyJMethodsDict = PyDict_New();
++        if(classnamePyJMethodsDict == NULL)
++            return -1;
++    }
++
++    classHolder = pyjobject_cache_class(env, pyjob->clazz);
++    if(classHolder == NULL)
++        return -1;
++
++    cacheEntry = PyTuple_Pack(2, classHolder, pyjMethodList);
++    if(cacheEntry == NULL)
++        goto EXIT;
++
++    // drop any cache entry left over from a previous Class object
++    pyjobject_discard_cached_methods(env, pyClassName);
++
++    if(PyDict_SetItem(classnamePyJMethodsDict, pyClassName, cacheEntry) != 0)
++        goto EXIT;
++
++    ret = 0;
++
++EXIT:
++    Py_XDECREF(cacheEntry);
++    Py_XDECREF(classHolder);
++    return ret;
++}
++
+ 
+ /*
+  * MSVC requires tp_base to be set at runtime instead of in
+@@ -321,18 +523,28 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+      * enabling the reuse of the pyjmethod for this particular object instance.
+      * For more info, see pyjmethodwrapper.
+      *
++     * A classname is only unique within a class loader. The cache entry
++     * therefore retains the Class object the pyjmethods were reflected from
++     * and the entry is discarded if the Class object changes, e.g. because
++     * the class was loaded by a new class loader such as after a bundle
++     * redeploy in an OSGi environment. See pyjobject_get_cached_methods().
++     *
+      * We have the GIL at this point, so we can safely assume we're
+      * synchronized and multiple threads will not alter the dictionary at the
+      * same time.
+      */
+-    if(classnamePyJMethodsDict == NULL) {
+-        classnamePyJMethodsDict = PyDict_New();
+-    }
+-
+-    cachedMethodList = PyDict_GetItem(classnamePyJMethodsDict, pyClassName);
++    cachedMethodList = pyjobject_get_cached_methods(env, pyjob, pyClassName);
+     if(cachedMethodList == NULL) {
+         PyObject *pyjMethodList = NULL;
+         pyjMethodList = PyList_New(0);
++        if(pyjMethodList == NULL)
++            goto EXIT_ERROR;
++
++        /*
++         * ownership of the new list is given to cachedMethodList so that it is
++         * released if an error occurs below
++         */
++        cachedMethodList = pyjMethodList;
+ 
+         // - GetMethodID fails when you pass the clazz object, it expects
+         //   a java.lang.Class jobject.
+@@ -375,8 +587,11 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+             Py_DECREF(pymethod);
+             (*env)->DeleteLocalRef(env, rmethod);
+         } // end of looping over available methods
+-        PyDict_SetItem(classnamePyJMethodsDict, pyClassName, pyjMethodList);
+-        cachedMethodList = pyjMethodList;
++        if(pyjobject_cache_methods(env,
++                                   pyjob,
++                                   pyClassName,
++                                   cachedMethodList) != 0)
++            goto EXIT_ERROR;
+         (*env)->DeleteLocalRef(env, methodArray);
+     } // end of setting up cache for this Java Class
+ 
+@@ -392,6 +607,8 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+             pyjobject_addmethod(pyjob, pymethod->pyMethodName);
+         }
+     } // end of cached method optimizations
++    Py_DECREF(cachedMethodList);
++    cachedMethodList = NULL;
+     
+ 
+     // ------------------------------ process fields
+@@ -451,7 +668,9 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+     
+ EXIT_ERROR:
+     (*env)->PopLocalFrame(env, NULL);
+-    
++
++    Py_XDECREF(cachedMethodList);
++
+     if(PyErr_Occurred()) { // java exceptions translated by this time
+         if(pyjob)
+             pyjobject_dealloc(pyjob);

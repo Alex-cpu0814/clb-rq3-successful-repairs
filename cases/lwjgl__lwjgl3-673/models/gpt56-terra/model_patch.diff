@@ -1,0 +1,27 @@
+diff --git a/modules/lwjgl/vulkan/src/generated/java/org/lwjgl/vulkan/VkFramebufferCreateInfo.java b/modules/lwjgl/vulkan/src/generated/java/org/lwjgl/vulkan/VkFramebufferCreateInfo.java
+index 9a517c3..b1f0539 100644
+--- a/modules/lwjgl/vulkan/src/generated/java/org/lwjgl/vulkan/VkFramebufferCreateInfo.java
++++ b/modules/lwjgl/vulkan/src/generated/java/org/lwjgl/vulkan/VkFramebufferCreateInfo.java
+@@ -455,9 +455,6 @@ public class VkFramebufferCreateInfo extends Struct implements NativeResource {
+      * @param struct the struct to validate
+      */
+     public static void validate(long struct) {
+-        if (nattachmentCount(struct) != 0) {
+-            check(memGetAddress(struct + VkFramebufferCreateInfo.PATTACHMENTS));
+-        }
+     }
+ 
+     /**
+diff --git a/modules/lwjgl/vulkan/src/templates/kotlin/vulkan/VKTypes.kt b/modules/lwjgl/vulkan/src/templates/kotlin/vulkan/VKTypes.kt
+index ebcfc4a..4d4cfa5 100644
+--- a/modules/lwjgl/vulkan/src/templates/kotlin/vulkan/VKTypes.kt
++++ b/modules/lwjgl/vulkan/src/templates/kotlin/vulkan/VKTypes.kt
+@@ -4496,7 +4496,7 @@ val VkFramebufferCreateInfo = struct(Module.VULKAN, "VkFramebufferCreateInfo") {
+     VkFramebufferCreateFlags("flags", "a bitmask of {@code VkFramebufferCreateFlagBits}")
+     VkRenderPass("renderPass", "a render pass defining what render passes the framebuffer will be compatible with. See <a target=\"_blank\" href=\"https://www.khronos.org/registry/vulkan/specs/1.2-extensions/html/vkspec.html\\#renderpass-compatibility\">Render Pass Compatibility</a> for details.")
+     AutoSize("pAttachments", optional = true)..uint32_t("attachmentCount", "the number of attachments.")
+-    VkImageView.const.p("pAttachments", "a pointer to an array of {@code VkImageView} handles, each of which will be used as the corresponding attachment in a render pass instance. If {@code flags} includes #FRAMEBUFFER_CREATE_IMAGELESS_BIT, this parameter is ignored.")
++    nullable..VkImageView.const.p("pAttachments", "a pointer to an array of {@code VkImageView} handles, each of which will be used as the corresponding attachment in a render pass instance. If {@code flags} includes #FRAMEBUFFER_CREATE_IMAGELESS_BIT, this parameter is ignored.")
+     uint32_t("width", "{@code width}, {@code height} and {@code layers} define the dimensions of the framebuffer. If the render pass uses multiview, then {@code layers} <b>must</b> be one and each attachment requires a number of layers that is greater than the maximum bit index set in the view mask in the subpasses in which it is used.")
+     uint32_t("height", "see {@code width}")
+     uint32_t("layers", "see {@code width}")

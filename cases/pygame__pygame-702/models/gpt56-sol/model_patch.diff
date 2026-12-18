@@ -1,0 +1,20 @@
+diff --git a/src_c/_freetype.c b/src_c/_freetype.c
+index 05e111b..b6e109a 100644
+--- a/src_c/_freetype.c
++++ b/src_c/_freetype.c
+@@ -1411,12 +1411,11 @@ _ftfont_getmetrics(pgFontObject *self, PyObject *args, PyObject *kwds)
+ 
+     ASSERT_SELF_IS_ALIVE(self);
+ 
+-    /*
+-     * Build the render mode with the given size and no
+-     * rotation/styles/vertical text
++    /* Build the render mode with the given size and the font's
++     * current rotation and style.
+      */
+     if (_PGFT_BuildRenderMode(self->freetype, self, &render, face_size,
+-                              FT_STYLE_NORMAL, 0))
++                              FT_STYLE_DEFAULT, self->rotation))
+         goto error;
+ 
+     /* get metrics */

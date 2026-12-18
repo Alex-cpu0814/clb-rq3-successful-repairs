@@ -1,0 +1,47 @@
+diff --git a/src/main/c/jpy_jmethod.c b/src/main/c/jpy_jmethod.c
+index b7cbf03..e12c875 100644
+--- a/src/main/c/jpy_jmethod.c
++++ b/src/main/c/jpy_jmethod.c
+@@ -659,6 +659,11 @@ JPy_JMethod* JOverloadedMethod_FindMethod(JNIEnv* jenv, JPy_JOverloadedMethod* o
+     JPy_MethodFindResult bestResult;
+     JPy_JType* superClass;
+     PyObject* superOM;
++    // Determines whether we must only consider static or instance methods when searching for
++    // matching method overloads in super classes. Its value is set from the best matching method
++    // found in the declaring class. A value of -1 means that the method kind is still unknown,
++    // which is the case if the declaring class does not provide any matching method overload.
++    int isStatic = -1;
+ 
+     if ((JPy_DiagFlags & JPy_DIAG_F_METH) != 0) {
+         int i, argCount = PyTuple_Size(pyArgs);
+@@ -680,12 +685,24 @@ JPy_JMethod* JOverloadedMethod_FindMethod(JNIEnv* jenv, JPy_JOverloadedMethod* o
+             return NULL;
+         }
+         if (result.method != NULL) {
+-            if (result.matchValue >= 100 * result.method->paramCount) {
+-                // We can't get any better.
+-                return result.method;
+-            } else if (result.matchValue > 0 && result.matchValue > bestResult.matchValue) {
+-                // We may have better matching methods overloads in the super class (if any)
+-                bestResult = result;
++            if (currentOM == overloadedMethod) {
++                // The method overloads found in the declaring class determine whether this is a
++                // static or an instance method call. Once this is known, we must not let a method
++                // overload of the other kind from a super class beat a matching method found in the
++                // declaring class, because otherwise e.g. a static method call such as
++                // 'java.util.Arrays#toString(Object[])' could be resolved to the non-static
++                // 'java.lang.Object#toString()' method (which would incorrectly use the first
++                // argument as the 'self' argument).
++                isStatic = result.method->isStatic ? 1 : 0;
++            }
++            if (isStatic < 0 || (result.method->isStatic ? 1 : 0) == isStatic) {
++                if (result.matchValue >= 100 * result.method->paramCount) {
++                    // We can't get any better.
++                    return result.method;
++                } else if (result.matchValue > 0 && result.matchValue > bestResult.matchValue) {
++                    // We may have better matching methods overloads in the super class (if any)
++                    bestResult = result;
++                }
+             }
+         }
+ 

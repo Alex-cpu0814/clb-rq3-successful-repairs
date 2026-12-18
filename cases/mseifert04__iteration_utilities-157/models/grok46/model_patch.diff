@@ -1,0 +1,60 @@
+diff --git a/src/_itemidxkey.c b/src/_itemidxkey.c
+index 581c6bc..ef5aeff 100644
+--- a/src/_itemidxkey.c
++++ b/src/_itemidxkey.c
+@@ -128,13 +128,23 @@ itemidxkey_traverse(PyIUObject_ItemIdxKey *s,
+ static PyObject *
+ itemidxkey_repr(PyIUObject_ItemIdxKey *s)
+ {
++    PyObject *repr;
++    int ok;
++
++    ok = Py_ReprEnter((PyObject *)s);
++    if (ok != 0) {
++        return ok > 0 ? PyUnicode_FromString("ItemIdxKey(...)") : NULL;
++    }
++
+     if (s->key == NULL) {
+-        return PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd)",
++        repr = PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd)",
+                                     s->item, s->idx);
+     } else {
+-        return PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd, key=%R)",
++        repr = PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd, key=%R)",
+                                     s->item, s->idx, s->key);
+     }
++    Py_ReprLeave((PyObject *)s);
++    return repr;
+ }
+ 
+ /******************************************************************************
+diff --git a/src/_seen.c b/src/_seen.c
+index 9f386af..647ede7 100644
+--- a/src/_seen.c
++++ b/src/_seen.c
+@@ -151,13 +151,23 @@ seen_traverse(PyIUObject_Seen *self,
+ static PyObject *
+ seen_repr(PyIUObject_Seen *self)
+ {
++    PyObject *repr;
++    int ok;
++
++    ok = Py_ReprEnter((PyObject *)self);
++    if (ok != 0) {
++        return ok > 0 ? PyUnicode_FromString("Seen(...)") : NULL;
++    }
++
+     if (self->seenlist != NULL && PyList_Size(self->seenlist) > 0) {
+-        return PyUnicode_FromFormat("Seen(%R, seenlist=%R)",
++        repr = PyUnicode_FromFormat("Seen(%R, seenlist=%R)",
+                                     self->seenset, self->seenlist);
+     } else {
+-        return PyUnicode_FromFormat("Seen(%R)",
++        repr = PyUnicode_FromFormat("Seen(%R)",
+                                     self->seenset);
+     }
++    Py_ReprLeave((PyObject *)self);
++    return repr;
+ }
+ 
+ /******************************************************************************

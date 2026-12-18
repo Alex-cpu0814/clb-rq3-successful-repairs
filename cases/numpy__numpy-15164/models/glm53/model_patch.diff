@@ -1,0 +1,30 @@
+diff --git a/numpy/core/src/multiarray/methods.c b/numpy/core/src/multiarray/methods.c
+index e5845f2..7199034 100644
+--- a/numpy/core/src/multiarray/methods.c
++++ b/numpy/core/src/multiarray/methods.c
+@@ -1469,21 +1469,21 @@ array_argpartition(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ static PyObject *
+ array_searchsorted(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ {
+-    static char *kwlist[] = {"keys", "side", "sorter", NULL};
+-    PyObject *keys;
++    static char *kwlist[] = {"v", "side", "sorter", NULL};
++    PyObject *v;
+     PyObject *sorter;
+     NPY_SEARCHSIDE side = NPY_SEARCHLEFT;
+ 
+     sorter = NULL;
+     if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|O&O:searchsorted",
+-                                     kwlist, &keys,
++                                     kwlist, &v,
+                                      PyArray_SearchsideConverter, &side, &sorter)) {
+         return NULL;
+     }
+     if (sorter == Py_None) {
+         sorter = NULL;
+     }
+-    return PyArray_Return((PyArrayObject *)PyArray_SearchSorted(self, keys, side, sorter));
++    return PyArray_Return((PyArrayObject *)PyArray_SearchSorted(self, v, side, sorter));
+ }
+ 
+ static void

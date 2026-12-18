@@ -1,0 +1,35 @@
+diff --git a/scipy/signal/splinemodule.c b/scipy/signal/splinemodule.c
+index 58f1aa7..2132a7a 100644
+--- a/scipy/signal/splinemodule.c
++++ b/scipy/signal/splinemodule.c
+@@ -216,9 +216,16 @@ static char doc_FIRsepsym2d[] = "out = sepfir2d(input, hrow, hcol)\n"
+ "    input : ndarray\n"
+ "        The input signal.\n"
+ "    hrow : ndarray\n"
+-"        A row direction filter defined by the rank-1 arrays.\n"
++"        A row direction filter defined by a rank-1 array. Its length must\n"
++"        be odd.\n"
+ "    hcol : ndarray\n"
+-"        A column direction filter defined by the rank-1 arrays.\n"
++"        A column direction filter defined by a rank-1 array. Its length must\n"
++"        be odd.\n"
++"\n"
++"    Raises\n"
++"    ------\n"
++"    ValueError\n"
++"        If `hrow` or `hcol` has even length.\n"
+ "\n"
+ "    Returns\n"
+ "    -------\n"
+@@ -247,6 +254,11 @@ static PyObject *FIRsepsym2d(PyObject *NPY_UNUSED(dummy), PyObject *args)
+   
+   if ((a_image == NULL) || (a_hrow == NULL) || (a_hcol==NULL)) goto fail;
+   
++  if (PyArray_DIMS(a_hrow)[0] % 2 == 0)
++    PYERR("hrow must be odd length");
++  if (PyArray_DIMS(a_hcol)[0] % 2 == 0)
++    PYERR("hcol must be odd length");
++
+   out = (PyArrayObject *)PyArray_SimpleNew(2, PyArray_DIMS(a_image), thetype);
+   if (out == NULL) goto fail;
+   M = PyArray_DIMS(a_image)[0];

@@ -1,0 +1,9 @@
+{
+  "instance_id": "ninia__jep-77",
+  "repo": "ninia/jep",
+  "fix_commit": "bd14a110911af80e7299767f43c570e2fca4d459",
+  "base_commit": "d14567567ac1281e978790b9170c981113de282f",
+  "fix_commit_url": "https://github.com/ninia/jep/commit/bd14a110911af80e7299767f43c570e2fca4d459",
+  "gold_patch": "cases/ninia__jep-77/gold.patch",
+  "gold_patch_sha256": "4b6c66f98f07d1197fe43df39a8a9495097bb6bb68d1b9fa511381b975409dac"
+}

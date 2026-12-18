@@ -1,0 +1,9 @@
+{
+  "instance_id": "astrofrog__fast-histogram-52",
+  "repo": "astrofrog/fast-histogram",
+  "fix_commit": "82f140be8f098e00e4eef35e8f6582c8b7067fba",
+  "base_commit": "085efdad6570e25440beab781ef70e1f81605c12",
+  "fix_commit_url": "https://github.com/astrofrog/fast-histogram/commit/82f140be8f098e00e4eef35e8f6582c8b7067fba",
+  "gold_patch": "cases/astrofrog__fast-histogram-52/gold.patch",
+  "gold_patch_sha256": "4025816f55458feac008c2930a8c98bdff93ab78ff329901ef6e9ce7a01f95c1"
+}

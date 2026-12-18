@@ -1,0 +1,35 @@
+{
+  "pygobject__pycairo-11": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "tests/test_api.py::test_surface_destroy_before_context",
+          "tests/test_api.py::test_surface_destroy_before_surface_pattern"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "tests/test_api.py::test_surface",
+          "tests/test_api.py::test_image_surface_get_data",
+          "tests/test_api.py::test_pattern",
+          "tests/test_api.py::test_context"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

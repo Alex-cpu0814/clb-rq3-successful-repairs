@@ -1,0 +1,32 @@
+{
+  "numpy__numpy-15164": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "numpy/core/tests/test_multiarray.py::TestMethods::test_searchsorted"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "numpy/core/tests/test_multiarray.py::TestMethods::test_searchsorted_unicode",
+          "numpy/core/tests/test_multiarray.py::TestMethods::test_searchsorted_with_sorter"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+diff --git a/numpy/core/src/multiarray/item_selection.c b/numpy/core/src/multiarray/item_selection.c
+index 762563e..9630068 100644
+--- a/numpy/core/src/multiarray/item_selection.c
++++ b/numpy/core/src/multiarray/item_selection.c
+@@ -1494,11 +1494,23 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
+     if (rit == NULL) {
+         goto fail;
+     }
++    N = PyArray_DIMS(mps[0])[axis];
++    if (N == 0) {
++        /*
++         * Nothing to sort, so the result is an array of zeros for
++         * every key.  This must be done before the copy-buffers are
++         * allocated, because the allocation would fail (and raise a
++         * spurious MemoryError) if any of the keys needs a copy but
++         * has a zero-size sort axis (e.g. an empty array with
++         * non-standard strides).
++         */
++        memset(PyArray_DATA(ret), 0, PyArray_NBYTES(ret));
++        goto finish;
++    }
+     if (!object) {
+         NPY_BEGIN_THREADS;
+     }
+     size = rit->size;
+-    N = PyArray_DIMS(mps[0])[axis];
+     rstride = PyArray_STRIDE(ret, axis);
+     maxelsize = PyArray_DESCR(mps[0])->elsize;
+     needcopy = (rstride != sizeof(npy_intp));
+@@ -1525,7 +1537,7 @@ PyArray_LexSort(PyObject *sort_keys, int axis)
+         }
+         indbuffer = PyDataMem_NEW(N * sizeof(npy_intp));
+         if (indbuffer == NULL) {
+-            PyDataMem_FREE(indbuffer);
++            PyDataMem_FREE(valbuffer);
+             goto fail;
+         }
+         swaps = malloc(n*sizeof(int));

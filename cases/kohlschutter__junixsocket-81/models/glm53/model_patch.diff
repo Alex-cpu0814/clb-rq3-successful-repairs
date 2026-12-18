@@ -1,0 +1,111 @@
+diff --git a/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c b/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
+index fc32a4e..e7cfbc7 100644
+--- a/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
++++ b/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
+@@ -109,6 +109,39 @@ typedef struct sockaddr_un
+ #  define WIN32_NEEDS_CHARP
+ #endif
+ 
++#if !defined(_WIN32) && defined(__linux__)
++#  include <features.h> // to detect glibc
++#endif
++
++// Workaround for "java: symbol lookup error: ... undefined symbol: stat"
++// (see https://github.com/kohlschutter/junixsocket/issues/69 and /117)
++//
++// Depending on the libc version, the "stat" function is either exported as a
++// regular symbol (glibc 2.33 and later, musl libc, etc.), or implemented as an
++// inline wrapper around "__xstat", which, in turn, is available as a
++// compatibility symbol only in newer versions of glibc.
++// The native library may be loaded by a process that uses a different libc
++// than the one that was present when the library was built (this is
++// particularly true for the "nodeps" version, which is not linked against any
++// libc at all), so we declare both symbols as weak references and let
++// junixsocket_stat pick whichever one is available at runtime.
++//
++// NOTE: These declarations have to precede the inclusion of <sys/stat.h>,
++// which would otherwise declare "stat" as a regular (non-weak) symbol.
++#if defined(__linux__) && defined(__GLIBC__) && defined(__GNUC__) \
++    && !defined(__USE_FILE_OFFSET64)
++#  define junixsocket_resolve_stat_at_runtime
++#  if defined(__cplusplus)
++extern "C" {
++#  endif
++struct stat;
++extern int stat(const char *, struct stat *) __attribute__((weak));
++extern int __xstat(int, const char *, struct stat *) __attribute__((weak));
++#  if defined(__cplusplus)
++}
++#  endif
++#endif
++
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #include <unistd.h>
+@@ -185,6 +218,39 @@ typedef unsigned long socklen_t; /* 64-bits */
+ #  define socket_errno errno
+ #endif
+ 
++/*
++ * Retrieves information about the file at the given path, just like "stat".
++ *
++ * Returns 0 upon success, -1 upon error (with "errno" set accordingly).
++ *
++ * NOTE: We cannot call "stat" directly, since that symbol is not necessarily
++ * available in the libc of the process that loads this library (see the
++ * comment above).
++ */
++#if defined(junixsocket_resolve_stat_at_runtime)
++// Newer versions of glibc no longer declare the "__xstat" wrappers, and thus
++// don't define the version number they expect, either.
++#  if !defined(_STAT_VER)
++#    define _STAT_VER 0
++#  endif
++#endif
++
++static int junixsocket_stat(const char *path, struct stat *buf)
++{
++#if defined(junixsocket_resolve_stat_at_runtime)
++    if ((stat) != NULL) {
++        return stat(path, buf);
++    } else if ((__xstat) != NULL) {
++        return __xstat(_STAT_VER, path, buf);
++    }
++
++    errno = ENOSYS;
++    return -1;
++#else
++    return stat(path, buf);
++#endif
++}
++
+ typedef enum {
+     kExceptionSocketException = 0,
+     kExceptionSocketTimeoutException,
+@@ -696,7 +762,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_accept(
+         struct stat fdStat;
+ 
+         // It's OK when the file's gone, but not OK if it refers to another inode.
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == 0) {
+             ino_t statInode = fdStat.st_ino;
+ 
+@@ -986,7 +1052,7 @@ JNIEXPORT jlong JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_bind(
+         inode = 0;
+     } else {
+ #if !defined(_WIN32)
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == -1) {
+             myErr = errno;
+             _closeFd(env, fd, serverHandle);
+@@ -1115,7 +1181,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_connect(
+         struct stat fdStat;
+ 
+         // It's OK when the file's gone, but not OK if it refers to another inode.
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == 0) {
+             ino_t statInode = fdStat.st_ino;
+ 

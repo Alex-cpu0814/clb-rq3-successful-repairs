@@ -1,0 +1,173 @@
+diff --git a/docs/reST/ref/event.rst b/docs/reST/ref/event.rst
+index e73216f..192f3ba 100644
+--- a/docs/reST/ref/event.rst
++++ b/docs/reST/ref/event.rst
+@@ -187,6 +187,10 @@ attributes.
+    queue. If a sequence of event types is passed, this will return ``True`` if
+    any of those events are on the queue.
+ 
++   When no argument is passed, the event at the front of the queue is returned
++   without being removed. It is an event of type ``pygame.NOEVENT`` if the
++   queue is empty.
++
+    .. ## pygame.event.peek ##
+ 
+ .. function:: clear
+diff --git a/src_c/doc/event_doc.h b/src_c/doc/event_doc.h
+index 10c6a82..bd2602d 100644
+--- a/src_c/doc/event_doc.h
++++ b/src_c/doc/event_doc.h
+@@ -9,7 +9,7 @@
+ 
+ #define DOC_PYGAMEEVENTWAIT "wait() -> EventType instance\nwait for a single event from the queue"
+ 
+-#define DOC_PYGAMEEVENTPEEK "peek(type) -> bool\npeek(typelist) -> bool\ntest if event types are waiting on the queue"
++#define DOC_PYGAMEEVENTPEEK "peek(type) -> bool\npeek(typelist) -> bool\npeek() -> EventType instance\ntest if event types are waiting on the queue"
+ 
+ #define DOC_PYGAMEEVENTCLEAR "clear() -> None\nclear(type) -> None\nclear(typelist) -> None\nremove all events from the queue"
+ 
+@@ -65,6 +65,7 @@ wait for a single event from the queue
+ pygame.event.peek
+  peek(type) -> bool
+  peek(typelist) -> bool
++ peek() -> EventType instance
+ test if event types are waiting on the queue
+ 
+ pygame.event.clear
+diff --git a/src_c/event.c b/src_c/event.c
+index a4ae2d7..169b8aa 100644
+--- a/src_c/event.c
++++ b/src_c/event.c
+@@ -1284,7 +1284,7 @@ static PyObject *
+ pg_event_get(PyObject *self, PyObject *args)
+ {
+     SDL_Event event;
+-    int loop, num;
++    int loop, num, result = 0;
+     PyObject *type, *list;
+     int val;
+ 
+@@ -1299,43 +1299,54 @@ pg_event_get(PyObject *self, PyObject *args)
+     SDL_PumpEvents();
+ 
+     if (PyTuple_Size(args) == 0) {
+-        while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) == 1) {
+-            if(!_pg_event_append_to_list(list, &event))
++        while ((result = SDL_PeepEvents(&event, 1, SDL_GETEVENT,
++                                        SDL_FIRSTEVENT, SDL_LASTEVENT)) == 1) {
++            if (!_pg_event_append_to_list(list, &event))
+                 return NULL;
+         }
+-        return list;
+     }
+-
+-    type = PyTuple_GET_ITEM(args, 0);
+-    if (PySequence_Check(type)) {
+-        num = PySequence_Size(type);
+-        for (loop = 0; loop < num; ++loop) {
+-            if (!pg_IntFromObjIndex(type, loop, &val)) {
+-                Py_DECREF(list);
+-                return RAISE(
+-                    PyExc_TypeError,
+-                    "type sequence must contain valid event types");
++    else {
++        type = PyTuple_GET_ITEM(args, 0);
++        if (PySequence_Check(type)) {
++            num = PySequence_Size(type);
++            for (loop = 0; loop < num; ++loop) {
++                if (!pg_IntFromObjIndex(type, loop, &val)) {
++                    Py_DECREF(list);
++                    return RAISE(
++                        PyExc_TypeError,
++                        "type sequence must contain valid event types");
++                }
++                while ((result = SDL_PeepEvents(&event, 1, SDL_GETEVENT,
++                                                val, val)) == 1) {
++                    if (!_pg_event_append_to_list(list, &event))
++                        return NULL;
++                }
++                if (result < 0) {
++                    Py_DECREF(list);
++                    return RAISE(pgExc_SDLError, SDL_GetError());
++                }
+             }
+-            if (SDL_PeepEvents(&event, 1, SDL_GETEVENT, val, val) < 0) {
+-                Py_DECREF(list);
+-                return RAISE(pgExc_SDLError, SDL_GetError());
++        }
++        else if (pg_IntFromObj(type, &val)) {
++            while ((result = SDL_PeepEvents(&event, 1, SDL_GETEVENT,
++                                            val, val)) == 1) {
++                if (!_pg_event_append_to_list(list, &event))
++                    return NULL;
+             }
+-            if(!_pg_event_append_to_list(list, &event))
+-                return NULL;
+         }
+-    }
+-    else if (pg_IntFromObj(type, &val)) {
+-        if (SDL_PeepEvents(&event, 1, SDL_GETEVENT, val, val) < 0) {
++        else {
+             Py_DECREF(list);
+-            return RAISE(pgExc_SDLError, SDL_GetError());
++            return RAISE(PyExc_TypeError,
++                         "get type must be numeric or a sequence");
+         }
+-        if(!_pg_event_append_to_list(list, &event))
+-            return NULL;
+     }
+ 
+-    Py_DECREF(list);
+-    return RAISE(PyExc_TypeError,
+-                 "get type must be numeric or a sequence");
++    if (result < 0) {
++        Py_DECREF(list);
++        return RAISE(pgExc_SDLError, SDL_GetError());
++    }
++
++    return list;
+ }
+ #endif /* IS_SDLv2 */
+ 
+@@ -1382,7 +1393,7 @@ pg_event_peek(PyObject *self, PyObject *args)
+     result = SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, mask);
+ 
+     if (noargs)
+-        return pgEvent_New(&event);
++        return pgEvent_New(result == 1 ? &event : NULL);
+     return PyInt_FromLong(result == 1);
+ }
+ #else /* IS_SDLv2 */
+@@ -1403,8 +1414,12 @@ pg_event_peek(PyObject *self, PyObject *args)
+     SDL_PumpEvents();
+ 
+     if (PyTuple_Size(args) == 0) {
+-        if (SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) < 0)
++        result = SDL_PeepEvents(&event, 1, SDL_PEEKEVENT,
++                                SDL_FIRSTEVENT, SDL_LASTEVENT);
++        if (result < 0)
+             return RAISE(pgExc_SDLError, SDL_GetError());
++        if (result == 0)
++            return pgEvent_New(NULL);
+         return pgEvent_New(&event);
+     }
+ 
+@@ -1420,15 +1435,16 @@ pg_event_peek(PyObject *self, PyObject *args)
+             if (result < 0) {
+                 return RAISE(pgExc_SDLError, SDL_GetError());
+             } else if (result == 1) {
+-                return PyInt_FromLong(1);
++                return PyBool_FromLong(1);
+             }
+         }
++        return PyBool_FromLong(0);
+     }
+     else if (pg_IntFromObj(type, &val)) {
+         result = SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, val, val);
+         if (result < 0)
+             return RAISE(pgExc_SDLError, SDL_GetError());
+-        return PyInt_FromLong(result == 1);
++        return PyBool_FromLong(result == 1);
+     }
+     return RAISE(PyExc_TypeError,
+                  "peek type must be numeric or a sequence");

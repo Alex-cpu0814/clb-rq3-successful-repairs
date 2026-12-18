@@ -1,0 +1,33 @@
+{
+  "pygame__pygame-702": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "test_issue_565 (test.freetype_test.FreeTypeFontTest)"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "test_freetype_Font_size (test.freetype_test.FreeTypeFontTest)",
+          "test_freetype_Font_scalable (test.freetype_test.FreeTypeFontTest)",
+          "test_freetype_Font_fixed_width (test.freetype_test.FreeTypeFontTest)"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

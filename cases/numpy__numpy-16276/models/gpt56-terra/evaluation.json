@@ -1,0 +1,38 @@
+{
+  "numpy__numpy-16276": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "numpy/core/tests/test_multiarray.py::TestMethods::test_choose",
+          "numpy/core/tests/test_multiarray.py::TestMethods::test_round",
+          "numpy/core/tests/test_multiarray.py::TestMethods::test_trace",
+          "numpy/core/tests/test_multiarray.py::TestArgmax::test_ret_is_out[0]",
+          "numpy/core/tests/test_multiarray.py::TestArgmin::test_ret_is_out[0]",
+          "numpy/core/tests/test_multiarray.py::TestTake::test_ret_is_out[shape2]"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "numpy/core/tests/test_multiarray.py::TestTake::test_clip",
+          "numpy/core/tests/test_multiarray.py::TestArgmax::test_output_shape",
+          "numpy/core/tests/test_multiarray.py::TestMethods::test_trace_subclass"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

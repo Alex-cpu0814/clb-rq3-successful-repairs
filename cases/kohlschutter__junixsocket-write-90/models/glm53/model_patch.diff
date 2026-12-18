@@ -1,0 +1,61 @@
+diff --git a/junixsocket-native/src/main/c/receive.c b/junixsocket-native/src/main/c/receive.c
+index 89378b0..d52a1af 100644
+--- a/junixsocket-native/src/main/c/receive.c
++++ b/junixsocket-native/src/main/c/receive.c
+@@ -230,9 +230,17 @@ JNIEXPORT jint JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_read(
+ 
+     jint returnValue;
+     if(count < 0) {
+-        // read(2) returns -1 on error. Java throws an Exception.
+-        _throwErrnumException(env, errno, fd);
+-        returnValue = -1;
++        if((errno == EAGAIN || errno == EWOULDBLOCK) && checkNonBlocking(handle, errno)) {
++            // non-blocking socket, no data available (yet)
++            returnValue = 0;
++        } else {
++            // read(2) returns -1 on error. Java throws an Exception.
++            // NOTE: EAGAIN/ETIMEDOUT, which is what we get from a blocking socket
++            // once the timeout configured via Socket#setSoTimeout (SO_RCVTIMEO)
++            // has expired, is mapped to a SocketTimeoutException.
++            _throwErrnumException(env, errno, fd);
++            returnValue = -1;
++        }
+     } else if(count == 0) {
+         // read(2)/recv return 0 on EOF. Java returns -1.
+         returnValue = -1;
+diff --git a/junixsocket-native/src/main/c/send.c b/junixsocket-native/src/main/c/send.c
+index bc5a921..7b7eae0 100644
+--- a/junixsocket-native/src/main/c/send.c
++++ b/junixsocket-native/src/main/c/send.c
+@@ -180,9 +180,16 @@ JNIEXPORT jint JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_write(
+ 
+     if(count == -1) {
+         if(errno == EAGAIN || errno == EWOULDBLOCK) {
+-            return 0;
++            if(checkNonBlocking(handle, errno)) {
++                // non-blocking socket, nothing written (yet)
++                return 0;
++            }
+         }
+ 
++        // A blocking socket may also fail with EAGAIN (or ETIMEDOUT) if the
++        // timeout configured via Socket#setSoTimeout (SO_SNDTIMEO) has expired.
++        // Throwing a SocketTimeoutException is much better than returning 0,
++        // which would cause the caller to retry indefinitely.
+         _throwErrnumException(env, errno, fd);
+         return -1;
+     }
+diff --git a/src/site/markdown/changelog.md b/src/site/markdown/changelog.md
+index 0ca77e3..377866c 100644
+--- a/src/site/markdown/changelog.md
++++ b/src/site/markdown/changelog.md
+@@ -15,6 +15,9 @@
+  - AFUNIXRegistry lookup can now take a timeout parameter (to coordinate between starting processes)
+  - Replaced the "finalize" logic with a custom Cleaner for Java 9 and above
+  - Fixed compatibility issue with OkHttpClient, add demo code
++ - Socket#setSoTimeout now causes a SocketTimeoutException to be thrown when a
++   blocking read or write times out (instead of returning EOF, or retrying
++   indefinitely)
+  - Fixed a race condition when connecting to a registry that's just starting up.
+  - More test cases, increased unit test code coverage
+  - Simplified local compilation on non-macOS/Linux systems.

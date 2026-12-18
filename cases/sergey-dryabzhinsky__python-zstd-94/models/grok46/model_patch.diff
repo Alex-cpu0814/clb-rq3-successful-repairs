@@ -1,0 +1,53 @@
+diff --git a/src/python-zstd.c b/src/python-zstd.c
+index b418178..4bcb35a 100644
+--- a/src/python-zstd.c
++++ b/src/python-zstd.c
+@@ -152,12 +152,44 @@ static PyObject *py_zstd_uncompress(PyObject* self, PyObject *args)
+         return NULL;
+ #endif
+ 
+-    dest_size = (uint64_t) ZSTD_getFrameContentSize(source, source_size);
+-    if (dest_size == ZSTD_CONTENTSIZE_UNKNOWN || dest_size == ZSTD_CONTENTSIZE_ERROR) {
+-        PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
++    /* ZSTD_getFrameContentSize() only examines the first frame. A zstd
++     * payload may contain multiple concatenated frames (and skippable
++     * frames), so walk the input and sum every frame's content size.
++     */
++    dest_size = 0;
++    {
++        const char *src = source;
++        size_t remaining = (size_t)source_size;
++
++        do {
++            uint64_t frame_size;
++            size_t compressed_size;
++
++            frame_size = (uint64_t) ZSTD_getFrameContentSize(src, remaining);
++            if (frame_size == ZSTD_CONTENTSIZE_UNKNOWN || frame_size == ZSTD_CONTENTSIZE_ERROR) {
++                PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
++                return NULL;
++            }
++            if (dest_size + frame_size < dest_size) {
++                PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
++                return NULL;
++            }
++            dest_size += frame_size;
++
++            compressed_size = ZSTD_findFrameCompressedSize(src, remaining);
++            if (ZSTD_isError(compressed_size) || compressed_size == 0 || compressed_size > remaining) {
++                PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
++                return NULL;
++            }
++            src += compressed_size;
++            remaining -= compressed_size;
++        } while (remaining);
++    }
++    if (dest_size > (uint64_t)PY_SSIZE_T_MAX) {
++        PyErr_Format(ZstdError, "Decompressed data is too large for a Python bytes object.");
+         return NULL;
+     }
+-    result = PyBytes_FromStringAndSize(NULL, dest_size);
++    result = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)dest_size);
+ 
+     if (result != NULL) {
+         char *dest = PyBytes_AS_STRING(result);

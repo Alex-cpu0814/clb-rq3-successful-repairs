@@ -1,0 +1,58 @@
+diff --git a/src/jep/pyembed.c b/src/jep/pyembed.c
+index a9f7299..6f12795 100644
+--- a/src/jep/pyembed.c
++++ b/src/jep/pyembed.c
+@@ -1314,6 +1314,29 @@ EXIT:
+ }
+ 
+ 
++/*
++ * The size of the header of a .pyc file.  The header is everything in the
++ * file that precedes the marshalled code object.  The first four bytes are
++ * always the magic number, which pyembed_run_pyc() has already read, the
++ * rest of the header has grown over time:
++ *   - Python 2 and Python 3 up to 3.2 store the magic number and the mtime
++ *     of the source file, for a total of 8 bytes.
++ *   - Python 3.3 added the size of the source file, growing the header to
++ *     12 bytes.
++ *   - Python 3.7 added a bit field to support hash based pyc files (PEP 552),
++ *     growing the header to 16 bytes.
++ */
++static int pyc_header_size(void)
++{
++#if PY_MAJOR_VERSION < 3 || PY_VERSION_HEX < 0x03030000
++    return 8;
++#elif PY_VERSION_HEX < 0x03070000
++    return 12;
++#else
++    return 16;
++#endif
++}
++
+ // gratuitously copyied from pythonrun.c::run_pyc_file
+ static void pyembed_run_pyc(JepThread *jepThread,
+                             FILE *fp)
+@@ -1321,6 +1344,7 @@ static void pyembed_run_pyc(JepThread *jepThread,
+     PyObject *co;
+     PyObject *v;
+     long magic;
++    int i;
+ 
+     long PyImport_GetMagicNumber(void);
+ 
+@@ -1329,7 +1353,14 @@ static void pyembed_run_pyc(JepThread *jepThread,
+         PyErr_SetString(PyExc_RuntimeError, "Bad magic number in .pyc file");
+         return;
+     }
+-    (void) PyMarshal_ReadLongFromFile(fp);
++    /*
++     * Skip the remainder of the header.  The size of the header is not the
++     * same on all versions of Python, see pyc_header_size().  The magic
++     * number was just read so the first field of the header is skipped.
++     */
++    for (i = 4; i < pyc_header_size(); i += 4) {
++        (void) PyMarshal_ReadLongFromFile(fp);
++    }
+     v = (PyObject *) (intptr_t) PyMarshal_ReadLastObjectFromFile(fp);
+     if (v == NULL || !PyCode_Check(v)) {
+         Py_XDECREF(v);

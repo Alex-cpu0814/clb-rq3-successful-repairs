@@ -1,0 +1,153 @@
+diff --git a/CHANGES.txt b/CHANGES.txt
+index 82df1d8..b6ff09c 100644
+--- a/CHANGES.txt
++++ b/CHANGES.txt
+@@ -6,6 +6,7 @@ jpy Changelog
+ Version 0.8
+ ===========
+ 
++* Fixed problem where Java interface types didn't include the methods of the interfaces they extend
+ * Switched to Apache 2.0 license from version 0.8 and later (issue #60)
+ * Fixed problem where a Python interpreter crash occurred when executing del statement on Java arrays (issue #52)
+ * Fixed problem where loading of jpy DLL fails for user-specific Python installations on Windows (issue #58)
+diff --git a/src/main/c/jpy_jtype.c b/src/main/c/jpy_jtype.c
+index f12a8e0..a8db4de 100644
+--- a/src/main/c/jpy_jtype.c
++++ b/src/main/c/jpy_jtype.c
+@@ -1041,6 +1041,33 @@ int JType_ProcessClassFields(JNIEnv* jenv, JPy_JType* type)
+     return 0;
+ }
+ 
++/**
++ * Returns JNI_TRUE if the given reflected Java method is declared by the java.lang.Object class.
++ * Note that java.lang.Object is the only super type of Java interface types in jpy, because Java interfaces
++ * may extend multiple interfaces while Python types support single inheritance only.
++ * See JType_InitSuperType() and JType_ProcessClassMethods().
++ */
++jboolean JType_IsJavaLangObjectMethod(JNIEnv* jenv, jobject method)
++{
++    jobject declaringClassRef;
++    jboolean isObjectMethod;
++
++    if (JPy_JObject == NULL) {
++        return JNI_FALSE;
++    }
++
++    declaringClassRef = (*jenv)->CallObjectMethod(jenv, method, JPy_Method_GetDeclaringClass_MID);
++    if (declaringClassRef == NULL || (*jenv)->ExceptionCheck(jenv)) {
++        // We cannot tell, so we do not exclude the method from being processed
++        (*jenv)->ExceptionClear(jenv);
++        return JNI_FALSE;
++    }
++
++    isObjectMethod = (*jenv)->IsSameObject(jenv, declaringClassRef, JPy_JObject->classRef);
++    (*jenv)->DeleteLocalRef(jenv, declaringClassRef);
++    return isObjectMethod;
++}
++
+ int JType_ProcessClassMethods(JNIEnv* jenv, JPy_JType* type)
+ {
+     jclass classRef;
+@@ -1060,7 +1087,15 @@ int JType_ProcessClassMethods(JNIEnv* jenv, JPy_JType* type)
+ 
+     classRef = type->classRef;
+ 
+-    methods = (*jenv)->CallObjectMethod(jenv, classRef, JPy_Class_GetDeclaredMethods_MID);
++    if (type->isInterface) {
++        // Java interfaces may extend multiple interfaces, while Python types support single inheritance only.
++        // This is why the methods of the extended interfaces cannot be provided by the Python super type,
++        // which is always java.lang.Object for interface types (see JType_InitSuperType()).
++        // Instead we request all public methods here, which includes the methods of all extended interfaces.
++        methods = (*jenv)->CallObjectMethod(jenv, classRef, JPy_Class_GetMethods_MID);
++    } else {
++        methods = (*jenv)->CallObjectMethod(jenv, classRef, JPy_Class_GetDeclaredMethods_MID);
++    }
+     methodCount = (*jenv)->GetArrayLength(jenv, methods);
+ 
+     JPy_DIAG_PRINT(JPy_DIAG_F_TYPE, "JType_ProcessClassMethods: methodCount=%d\n", methodCount);
+@@ -1072,6 +1107,14 @@ int JType_ProcessClassMethods(JNIEnv* jenv, JPy_JType* type)
+         isPublic   = (modifiers & 0x0001) != 0;
+         isStatic   = (modifiers & 0x0008) != 0;
+         if (isPublic) {
++            if (type->isInterface && JType_IsJavaLangObjectMethod(jenv, method)) {
++                // The java.lang.Object methods are already provided by the java.lang.Object super type
++                // of interface types (see JType_InitSuperType()). Do not add them again, because this
++                // would result in ambiguous method overloads.
++                JPy_DIAG_PRINT(JPy_DIAG_F_TYPE, "JType_ProcessClassMethods: method declared by java.lang.Object ignored\n");
++                (*jenv)->DeleteLocalRef(jenv, method);
++                continue;
++            }
+             methodNameStr = (*jenv)->CallObjectMethod(jenv, method, JPy_Method_GetName_MID);
+             returnType = (*jenv)->CallObjectMethod(jenv, method, JPy_Method_GetReturnType_MID);
+             parameterTypes = (*jenv)->CallObjectMethod(jenv, method, JPy_Method_GetParameterTypes_MID);
+diff --git a/src/main/c/jpy_module.c b/src/main/c/jpy_module.c
+index a8966a3..580a7f7 100644
+--- a/src/main/c/jpy_module.c
++++ b/src/main/c/jpy_module.c
+@@ -136,6 +136,7 @@ jmethodID JPy_Class_GetName_MID = NULL;
+ jmethodID JPy_Class_GetDeclaredConstructors_MID = NULL;
+ jmethodID JPy_Class_GetDeclaredFields_MID = NULL;
+ jmethodID JPy_Class_GetDeclaredMethods_MID = NULL;
++jmethodID JPy_Class_GetMethods_MID = NULL;
+ jmethodID JPy_Class_GetComponentType_MID = NULL;
+ jmethodID JPy_Class_IsPrimitive_MID = NULL;
+ jmethodID JPy_Class_IsInterface_MID = NULL;
+@@ -148,6 +149,7 @@ jmethodID JPy_Constructor_GetParameterTypes_MID = NULL;
+ // java.lang.reflect.Method
+ jclass JPy_Method_JClass = NULL;
+ jmethodID JPy_Method_GetName_MID = NULL;
++jmethodID JPy_Method_GetDeclaringClass_MID = NULL;
+ jmethodID JPy_Method_GetReturnType_MID = NULL;
+ jmethodID JPy_Method_GetParameterTypes_MID = NULL;
+ jmethodID JPy_Method_GetModifiers_MID = NULL;
+@@ -727,6 +729,7 @@ int JPy_InitGlobalVars(JNIEnv* jenv)
+     DEFINE_METHOD(JPy_Class_GetName_MID, JPy_Class_JClass, "getName", "()Ljava/lang/String;");
+     DEFINE_METHOD(JPy_Class_GetDeclaredConstructors_MID, JPy_Class_JClass, "getDeclaredConstructors", "()[Ljava/lang/reflect/Constructor;");
+     DEFINE_METHOD(JPy_Class_GetDeclaredMethods_MID, JPy_Class_JClass, "getDeclaredMethods", "()[Ljava/lang/reflect/Method;");
++    DEFINE_METHOD(JPy_Class_GetMethods_MID, JPy_Class_JClass, "getMethods", "()[Ljava/lang/reflect/Method;");
+     DEFINE_METHOD(JPy_Class_GetDeclaredFields_MID, JPy_Class_JClass, "getDeclaredFields", "()[Ljava/lang/reflect/Field;");
+     DEFINE_METHOD(JPy_Class_GetComponentType_MID, JPy_Class_JClass, "getComponentType", "()Ljava/lang/Class;");
+     DEFINE_METHOD(JPy_Class_IsPrimitive_MID, JPy_Class_JClass, "isPrimitive", "()Z");
+@@ -743,6 +746,7 @@ int JPy_InitGlobalVars(JNIEnv* jenv)
+ 
+     DEFINE_CLASS(JPy_Method_JClass, "java/lang/reflect/Method");
+     DEFINE_METHOD(JPy_Method_GetName_MID, JPy_Method_JClass, "getName", "()Ljava/lang/String;");
++    DEFINE_METHOD(JPy_Method_GetDeclaringClass_MID, JPy_Method_JClass, "getDeclaringClass", "()Ljava/lang/Class;");
+     DEFINE_METHOD(JPy_Method_GetModifiers_MID, JPy_Method_JClass, "getModifiers", "()I");
+     DEFINE_METHOD(JPy_Method_GetParameterTypes_MID, JPy_Method_JClass, "getParameterTypes", "()[Ljava/lang/Class;");
+     DEFINE_METHOD(JPy_Method_GetReturnType_MID, JPy_Method_JClass, "getReturnType", "()Ljava/lang/Class;");
+@@ -864,12 +868,14 @@ void JPy_ClearGlobalVars(JNIEnv* jenv)
+     JPy_Class_GetDeclaredConstructors_MID = NULL;
+     JPy_Class_GetDeclaredFields_MID = NULL;
+     JPy_Class_GetDeclaredMethods_MID = NULL;
++    JPy_Class_GetMethods_MID = NULL;
+     JPy_Class_GetComponentType_MID = NULL;
+     JPy_Class_IsPrimitive_MID = NULL;
+     JPy_Class_IsInterface_MID = NULL;
+     JPy_Constructor_GetModifiers_MID = NULL;
+     JPy_Constructor_GetParameterTypes_MID = NULL;
+     JPy_Method_GetName_MID = NULL;
++    JPy_Method_GetDeclaringClass_MID = NULL;
+     JPy_Method_GetReturnType_MID = NULL;
+     JPy_Method_GetParameterTypes_MID = NULL;
+     JPy_Method_GetModifiers_MID = NULL;
+diff --git a/src/main/c/jpy_module.h b/src/main/c/jpy_module.h
+index 1f49fb3..389b848 100644
+--- a/src/main/c/jpy_module.h
++++ b/src/main/c/jpy_module.h
+@@ -127,6 +127,7 @@ extern jmethodID JPy_Class_GetName_MID;
+ extern jmethodID JPy_Class_GetDeclaredConstructors_MID;
+ extern jmethodID JPy_Class_GetDeclaredFields_MID;
+ extern jmethodID JPy_Class_GetDeclaredMethods_MID;
++extern jmethodID JPy_Class_GetMethods_MID;
+ extern jmethodID JPy_Class_GetComponentType_MID;
+ extern jmethodID JPy_Class_IsPrimitive_MID;
+ extern jmethodID JPy_Class_IsInterface_MID;
+@@ -137,6 +138,7 @@ extern jmethodID JPy_Constructor_GetParameterTypes_MID;
+ // java.lang.reflect.Method
+ extern jclass JPy_Method_JClass;
+ extern jmethodID JPy_Method_GetName_MID;
++extern jmethodID JPy_Method_GetDeclaringClass_MID;
+ extern jmethodID JPy_Method_GetModifiers_MID;
+ extern jmethodID JPy_Method_GetParameterTypes_MID;
+ extern jmethodID JPy_Method_GetReturnType_MID;

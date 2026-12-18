@@ -1,0 +1,9 @@
+{
+  "instance_id": "ultrajson__ultrajson-441",
+  "repo": "ultrajson/ultrajson",
+  "fix_commit": "a920bfa9d85bcd78836b866d1be80c1e3dcca1da",
+  "base_commit": "f26f9679f1b9d7fa2d0488e1e7b1256d9391a85f",
+  "fix_commit_url": "https://github.com/ultrajson/ultrajson/commit/a920bfa9d85bcd78836b866d1be80c1e3dcca1da",
+  "gold_patch": "cases/ultrajson__ultrajson-441/gold.patch",
+  "gold_patch_sha256": "6cc871919dab63eb5ad6f5e5170ad3c95869e9e9db4735cbfe4c329d95f4d1e1"
+}

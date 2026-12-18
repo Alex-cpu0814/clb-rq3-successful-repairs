@@ -1,0 +1,136 @@
+diff --git a/src/deepflatten.c b/src/deepflatten.c
+index 2caea97..6f3e7a2 100644
+--- a/src/deepflatten.c
++++ b/src/deepflatten.c
+@@ -118,6 +118,7 @@ static PyObject *
+ deepflatten_next(PyIUObject_DeepFlatten *self)
+ {
+     PyObject *activeiterator, *item, *temp;
++    int is_instance;
+ 
+     if (self->currentdepth < 0) {
+         return NULL;
+@@ -165,64 +166,77 @@ deepflatten_next(PyIUObject_DeepFlatten *self)
+         } else if (self->isstring) {
+             return item;
+ 
+-        /* First check if the item is an instance of the ignored types, if
+-           it is, then simply return it. */
+-        } else if (self->ignore && PyObject_IsInstance(item, self->ignore)) {
+-            return item;
+-
+-        /* If types is given then check if it's an instance thereof and if
+-           so replace activeiterator, otherwise return the item. */
+-        } else if (self->types) {
+-            if (PyObject_IsInstance(item, self->types)) {
+-                /* Check if it's a builtin-string-type and if so set
+-                   "isstring". Check for the exact type because sub types might
+-                   have custom __iter__ methods, better not to interfere with
+-                   these. */
+-#if PY_MAJOR_VERSION == 2
+-                if (PyString_CheckExact(item) || PyUnicode_CheckExact(item)) {
+-#else
+-                if (PyBytes_CheckExact(item) || PyUnicode_CheckExact(item)) {
+-#endif
+-                    self->isstring = 1;
+-                }
+-                self->currentdepth++;
+-                activeiterator = PyObject_GetIter(item);
+-                Py_DECREF(item);
+-                if (activeiterator == NULL) {
++        } else {
++            /* First check if the item is an instance of the ignored types, if
++               it is, then simply return it. */
++            if (self->ignore) {
++                is_instance = PyObject_IsInstance(item, self->ignore);
++                if (is_instance < 0) {
++                    Py_DECREF(item);
+                     return NULL;
++                } else if (is_instance) {
++                    return item;
+                 }
+-            } else {
+-                return item;
+             }
+ 
+-        /* If no types are given just try to convert it to an iterator and
+-           if that succeeds replaces activeiterator, otherwise return item.
+-           */
+-        } else {
+-            temp = PyObject_GetIter(item);
+-            if (temp == NULL) {
+-                if (PyErr_Occurred() &&
+-                        PyErr_ExceptionMatches(PyExc_TypeError)) {
+-                    PyErr_Clear();
+-                    return item;
+-                } else {
++            /* If types is given then check if it's an instance thereof and if
++               so replace activeiterator, otherwise return the item. */
++            if (self->types) {
++                is_instance = PyObject_IsInstance(item, self->types);
++                if (is_instance < 0) {
+                     Py_DECREF(item);
+                     return NULL;
++                } else if (is_instance) {
++                    /* Check if it's a builtin-string-type and if so set
++                       "isstring". Check for the exact type because sub types
++                       might have custom __iter__ methods, better not to
++                       interfere with these. */
++#if PY_MAJOR_VERSION == 2
++                    if (PyString_CheckExact(item) || PyUnicode_CheckExact(item)) {
++#else
++                    if (PyBytes_CheckExact(item) || PyUnicode_CheckExact(item)) {
++#endif
++                        self->isstring = 1;
++                    }
++                    self->currentdepth++;
++                    activeiterator = PyObject_GetIter(item);
++                    Py_DECREF(item);
++                    if (activeiterator == NULL) {
++                        return NULL;
++                    }
++                } else {
++                    return item;
+                 }
++
++            /* If no types are given just try to convert it to an iterator and
++               if that succeeds replaces activeiterator, otherwise return item.
++               */
+             } else {
+-                /* See comment above why the exact check is (probably)
+-                   better. */
++                temp = PyObject_GetIter(item);
++                if (temp == NULL) {
++                    if (PyErr_Occurred() &&
++                            PyErr_ExceptionMatches(PyExc_TypeError)) {
++                        PyErr_Clear();
++                        return item;
++                    } else {
++                        Py_DECREF(item);
++                        return NULL;
++                    }
++                } else {
++                    /* See comment above why the exact check is (probably)
++                       better. */
+ #if PY_MAJOR_VERSION == 2
+-                if (PyString_CheckExact(item) || PyUnicode_CheckExact(item)) {
++                    if (PyString_CheckExact(item) || PyUnicode_CheckExact(item)) {
+ #else
+-                if (PyBytes_CheckExact(item) || PyUnicode_CheckExact(item)) {
++                    if (PyBytes_CheckExact(item) || PyUnicode_CheckExact(item)) {
+ #endif
+-                    self->isstring = 1;
++                        self->isstring = 1;
++                    }
++                    self->currentdepth++;
++                    activeiterator = temp;
++                    temp = NULL;
++                    Py_DECREF(item);
+                 }
+-                self->currentdepth++;
+-                activeiterator = temp;
+-                temp = NULL;
+-                Py_DECREF(item);
+             }
+         }
+ 

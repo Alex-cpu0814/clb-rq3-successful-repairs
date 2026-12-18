@@ -1,0 +1,375 @@
+diff --git a/cairo/context.c b/cairo/context.c
+index 5f41605..49f71c2 100644
+--- a/cairo/context.c
++++ b/cairo/context.c
+@@ -43,12 +43,10 @@
+  * type - a pointer to the type to instantiate.
+  *        It can be &PycairoContext_Type, or a PycairoContext_Type subtype.
+  *        (cairo.Context or a cairo.Context subclass)
+- * base - the base object used to create the context, or NULL.
+- *        it is referenced to keep it alive while the cairo_t is being used
+  * Return value: New reference or NULL on failure
+  */
+ PyObject *
+-PycairoContext_FromContext(cairo_t *ctx, PyTypeObject *type, PyObject *base) {
++PycairoContext_FromContext(cairo_t *ctx, PyTypeObject *type) {
+   PyObject *o;
+ 
+   assert (ctx != NULL);
+@@ -61,8 +59,6 @@ PycairoContext_FromContext(cairo_t *ctx, PyTypeObject *type, PyObject *base) {
+   o = PycairoContext_Type.tp_alloc (type, 0);
+   if (o) {
+     ((PycairoContext *)o)->ctx = ctx;
+-    Py_XINCREF(base);
+-    ((PycairoContext *)o)->base = base;
+   } else {
+     cairo_destroy (ctx);
+   }
+@@ -75,7 +71,6 @@ pycairo_dealloc(PycairoContext *o) {
+     cairo_destroy(o->ctx);
+     o->ctx = NULL;
+   }
+-  Py_CLEAR(o->base);
+   Py_TYPE(o)->tp_free(o);
+ }
+ 
+@@ -85,7 +80,7 @@ pycairo_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+   if (!PyArg_ParseTuple(args, "O!:Context.__new__",
+ 			&PycairoSurface_Type, &s))
+     return NULL;
+-  return PycairoContext_FromContext (cairo_create (s->surface), type, NULL);
++  return PycairoContext_FromContext (cairo_create (s->surface), type);
+ }
+ 
+ static PyObject *
+@@ -417,14 +412,13 @@ pycairo_get_scaled_font (PycairoContext *o) {
+ static PyObject *
+ pycairo_get_source (PycairoContext *o) {
+   return PycairoPattern_FromPattern (
+-	       cairo_pattern_reference (cairo_get_source (o->ctx)), NULL);
++	       cairo_pattern_reference (cairo_get_source (o->ctx)));
+ }
+ 
+ static PyObject *
+ pycairo_get_target (PycairoContext *o) {
+   return PycairoSurface_FromSurface (
+-	       cairo_surface_reference (cairo_get_target (o->ctx)),
+-	       NULL);
++	       cairo_surface_reference (cairo_get_target (o->ctx)), NULL);
+ }
+ 
+ static PyObject *
+@@ -668,7 +662,7 @@ pycairo_path_extents (PycairoContext *o) {
+ 
+ static PyObject *
+ pycairo_pop_group (PycairoContext *o) {
+-  return PycairoPattern_FromPattern (cairo_pop_group (o->ctx), NULL);
++  return PycairoPattern_FromPattern (cairo_pop_group (o->ctx));
+ }
+ 
+ static PyObject *
+diff --git a/cairo/pattern.c b/cairo/pattern.c
+index 7dd77b8..e00cabb 100644
+--- a/cairo/pattern.c
++++ b/cairo/pattern.c
+@@ -46,14 +46,10 @@
+  * pattern - a cairo_pattern_t to 'wrap' into a Python object.
+  *   It is unreferenced if the PycairoPattern creation fails, or if the
+  *   pattern has an error status.
+- * base - the base object used to create the pattern, or NULL.
+- *   It is referenced to keep it alive while the cairo_pattern_t is being used.
+- *   For PycairoSurfacePattern base should be the PycairoSurface, for other
+- #   patterns it should be NULL.
+  * Return value: New reference or NULL on failure
+  */
+ PyObject *
+-PycairoPattern_FromPattern (cairo_pattern_t *pattern, PyObject *base) {
++PycairoPattern_FromPattern (cairo_pattern_t *pattern) {
+   PyTypeObject *type = NULL;
+   PyObject *o;
+ 
+@@ -87,8 +83,6 @@ PycairoPattern_FromPattern (cairo_pattern_t *pattern, PyObject *base) {
+     cairo_pattern_destroy (pattern);
+   } else {
+     ((PycairoPattern *)o)->pattern = pattern;
+-    Py_XINCREF(base);
+-    ((PycairoPattern *)o)->base = base;
+   }
+   return o;
+ }
+@@ -99,7 +93,6 @@ pattern_dealloc (PycairoPattern *o) {
+     cairo_pattern_destroy (o->pattern);
+     o->pattern = NULL;
+   }
+-  Py_CLEAR(o->base);
+ 
+   Py_TYPE(o)->tp_free(o);
+ }
+@@ -214,8 +207,7 @@ solid_pattern_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+   double r, g, b, a = 1.0;
+   if (!PyArg_ParseTuple (args, "ddd|d:SolidPattern.__new__", &r, &g, &b, &a))
+     return NULL;
+-  return PycairoPattern_FromPattern (cairo_pattern_create_rgba (r, g, b, a),
+-				     NULL);
++  return PycairoPattern_FromPattern (cairo_pattern_create_rgba (r, g, b, a));
+ }
+ 
+ static PyObject *
+@@ -283,7 +275,7 @@ surface_pattern_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+ 			 &PycairoSurface_Type, &s))
+     return NULL;
+   return PycairoPattern_FromPattern (
+-	     cairo_pattern_create_for_surface (s->surface), (PyObject *)s);
++	     cairo_pattern_create_for_surface (s->surface));
+ }
+ 
+ static PyObject *
+@@ -293,14 +285,9 @@ surface_pattern_get_filter (PycairoSurfacePattern *o) {
+ 
+ static PyObject *
+ surface_pattern_get_surface (PycairoSurfacePattern *o) {
+-  if (o->base != NULL) {
+-    /* surface_pattern was created using surface_pattern_new() */
+-    return Py_BuildValue("O", o->base);
+-  } else {
+-    cairo_surface_t *surface;
+-    cairo_pattern_get_surface (o->pattern, &surface);
+-    return PycairoSurface_FromSurface(cairo_surface_reference (surface), NULL);
+-  }
++  cairo_surface_t *surface;
++  cairo_pattern_get_surface (o->pattern, &surface);
++  return PycairoSurface_FromSurface (cairo_surface_reference (surface), NULL);
+ }
+ 
+ static PyObject *
+@@ -458,7 +445,7 @@ linear_gradient_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+ 			&x0, &y0, &x1, &y1))
+     return NULL;
+   return PycairoPattern_FromPattern (
+-	       cairo_pattern_create_linear (x0, y0, x1, y1), NULL);
++	       cairo_pattern_create_linear (x0, y0, x1, y1));
+ }
+ 
+ static PyObject *
+@@ -527,8 +514,7 @@ radial_gradient_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+ 			&cx0, &cy0, &radius0, &cx1, &cy1, &radius1))
+     return NULL;
+   return PycairoPattern_FromPattern (
+-	    cairo_pattern_create_radial (cx0, cy0, radius0, cx1, cy1, radius1),
+-	    NULL);
++	    cairo_pattern_create_radial (cx0, cy0, radius0, cx1, cy1, radius1));
+ }
+ 
+ static PyObject *
+diff --git a/cairo/private.h b/cairo/private.h
+index febbeb4..e21946a 100644
+--- a/cairo/private.h
++++ b/cairo/private.h
+@@ -47,8 +47,7 @@ PyObject *_Pycairo_Get_Error(void);
+ void Pycairo_Set_Error (cairo_status_t status);
+ 
+ extern PyTypeObject PycairoContext_Type;
+-PyObject *PycairoContext_FromContext (cairo_t *ctx, PyTypeObject *type,
+-				      PyObject *base);
++PyObject *PycairoContext_FromContext (cairo_t *ctx, PyTypeObject *type);
+ 
+ extern PyTypeObject PycairoFontFace_Type;
+ extern PyTypeObject PycairoToyFontFace_Type;
+@@ -72,8 +71,7 @@ extern PyTypeObject PycairoSurfacePattern_Type;
+ extern PyTypeObject PycairoGradient_Type;
+ extern PyTypeObject PycairoLinearGradient_Type;
+ extern PyTypeObject PycairoRadialGradient_Type;
+-PyObject *PycairoPattern_FromPattern (cairo_pattern_t *pattern,
+-				      PyObject *base);
++PyObject *PycairoPattern_FromPattern (cairo_pattern_t *pattern);
+ 
+ extern PyTypeObject PycairoRectangleInt_Type;
+ PyObject *PycairoRectangleInt_FromRectangleInt (
+@@ -124,6 +122,7 @@ extern PyTypeObject PycairoXlibSurface_Type;
+ 
+ PyObject *PycairoSurface_FromSurface (cairo_surface_t *surface,
+                                       PyObject *base);
++int PycairoSurface_Set_Base (cairo_surface_t *surface, PyObject *base);
+ 
+ int Pycairo_Check_Status (cairo_status_t status);
+ 
+diff --git a/cairo/pycairo.h b/cairo/pycairo.h
+index 7f10503..69e61ee 100644
+--- a/cairo/pycairo.h
++++ b/cairo/pycairo.h
+@@ -40,7 +40,6 @@
+ typedef struct {
+   PyObject_HEAD
+   cairo_t *ctx;
+-  PyObject *base; /* base object used to create context, or NULL */
+ } PycairoContext;
+ 
+ typedef struct {
+@@ -68,7 +67,6 @@ typedef struct {
+ typedef struct {
+   PyObject_HEAD
+   cairo_pattern_t *pattern;
+-  PyObject *base; /* base object used to create pattern, or NULL */
+ } PycairoPattern;
+ 
+ typedef struct {
+@@ -95,7 +93,6 @@ typedef struct {
+ typedef struct {
+   PyObject_HEAD
+   cairo_surface_t *surface;
+-  PyObject *base; /* base object used to create surface, or NULL */
+ } PycairoSurface;
+ 
+ #define PycairoImageSurface         PycairoSurface
+@@ -115,8 +112,7 @@ typedef struct {
+ typedef struct {
+   /* (type object, constructor) pairs */
+   PyTypeObject *Context_Type;
+-  PyObject *(*Context_FromContext)(cairo_t *ctx, PyTypeObject *type,
+-				   PyObject *base);
++  PyObject *(*Context_FromContext)(cairo_t *ctx, PyTypeObject *type);
+   PyTypeObject *FontFace_Type;
+   PyTypeObject *ToyFontFace_Type;
+   PyObject *(*FontFace_FromFontFace)(cairo_font_face_t *font_face);
+@@ -134,7 +130,7 @@ typedef struct {
+   PyTypeObject *Gradient_Type;
+   PyTypeObject *LinearGradient_Type;
+   PyTypeObject *RadialGradient_Type;
+-  PyObject *(*Pattern_FromPattern)(cairo_pattern_t *pattern, PyObject *base);
++  PyObject *(*Pattern_FromPattern)(cairo_pattern_t *pattern);
+ 
+   PyTypeObject *ScaledFont_Type;
+   PyObject *(*ScaledFont_FromScaledFont)(cairo_scaled_font_t *scaled_font);
+diff --git a/cairo/surface.c b/cairo/surface.c
+index 30c68a5..7494402 100644
+--- a/cairo/surface.c
++++ b/cairo/surface.c
+@@ -38,6 +38,57 @@
+ 
+ /* Class Surface ---------------------------------------------------------- */
+ 
++/* The cairo user data key used to store the object a cairo_surface_t was
++ * created from. It keeps the object alive for as long as the
++ * cairo_surface_t is alive.
++ */
++static cairo_user_data_key_t PycairoSurface_Base_Key;
++
++/* Destroys the user data set by PycairoSurface_Set_Base()
++ */
++static void
++_destroy_user_data_func (PyObject *user_data) {
++  PyGILState_STATE gstate = PyGILState_Ensure();
++
++  /* user_data is a (base,) tuple, so the tuple holds the only reference
++   * we have to give back.
++   */
++  Py_DECREF(user_data);
++
++  PyGILState_Release(gstate);
++}
++
++/* Attach the base object to the cairo_surface_t, so that it is kept alive
++ * for as long as the cairo_surface_t is alive.
++ * base - the object to keep alive, must not be NULL.
++ * Return value: 0 on success, -1 and sets an exception on failure.
++ */
++int
++PycairoSurface_Set_Base (cairo_surface_t *surface, PyObject *base) {
++  PyObject *user_data;
++  cairo_status_t status;
++
++  assert (surface != NULL);
++  assert (base != NULL);
++
++  /* Wrap the base object in a tuple, so we can pass it to cairo as user
++   * data without caring about the type of the base object.
++   */
++  user_data = Py_BuildValue ("(O)", base);
++  if (user_data == NULL)
++    return -1;
++
++  status = cairo_surface_set_user_data(
++    surface, &PycairoSurface_Base_Key, user_data,
++    (cairo_destroy_func_t)_destroy_user_data_func);
++  if (Pycairo_Check_Status (status) != 0) {
++    Py_DECREF(user_data);
++    return -1;
++  }
++
++  return 0;
++}
++
+ /* PycairoSurface_FromSurface
+  * Create a new
+  *   PycairoImageSurface,
+@@ -55,6 +106,9 @@
+  *   cairo_surface_t has an error status.
+  * base - the base object used to create the surface, or NULL.
+  *   It is referenced to keep it alive while the cairo_surface_t is being used.
++ *   The reference is stored as user data on the cairo_surface_t itself, so
++ *   the base object is kept alive for as long as the cairo_surface_t is
++ *   alive, no matter if the wrapping PycairoSurface is still around or not.
+  * Return value: New reference or NULL on failure
+  */
+ PyObject *
+@@ -120,11 +174,18 @@ PycairoSurface_FromSurface (cairo_surface_t *surface, PyObject *base) {
+   o = type->tp_alloc (type, 0);
+   if (o == NULL) {
+     cairo_surface_destroy (surface);
+-  } else {
+-    ((PycairoSurface *)o)->surface = surface;
+-    Py_XINCREF(base);
+-    ((PycairoSurface *)o)->base = base;
++    return NULL;
+   }
++
++  ((PycairoSurface *)o)->surface = surface;
++
++  if (base != NULL && PycairoSurface_Set_Base (surface, base) < 0) {
++    ((PycairoSurface *)o)->surface = NULL;
++    Py_DECREF(o);
++    cairo_surface_destroy (surface);
++    return NULL;
++  }
++
+   return o;
+ }
+ 
+@@ -156,7 +217,6 @@ surface_dealloc (PycairoSurface *o) {
+     cairo_surface_destroy(o->surface);
+     o->surface = NULL;
+   }
+-  Py_CLEAR(o->base);
+ 
+   Py_TYPE(o)->tp_free(o);
+ }
+@@ -193,7 +253,6 @@ surface_create_similar (PycairoSurface *o, PyObject *args) {
+ static PyObject *
+ surface_finish (PycairoSurface *o) {
+   cairo_surface_finish (o->surface);
+-  Py_CLEAR(o->base);
+   RETURN_NULL_IF_CAIRO_SURFACE_ERROR(o->surface);
+   Py_RETURN_NONE;
+ }
+diff --git a/docs/pycairo_c_api.rst b/docs/pycairo_c_api.rst
+index fda0b0d..f87c2f1 100644
+--- a/docs/pycairo_c_api.rst
++++ b/docs/pycairo_c_api.rst
+@@ -120,7 +120,7 @@ Functions
+    get the C cairo_t \* object out of the PycairoContext \*obj
+ 
+ 
+-.. c:function::  PyObject * PycairoContext_FromContext(cairo_t *ctx, PyTypeObject *type, PyObject *base)
++.. c:function::  PyObject * PycairoContext_FromContext(cairo_t *ctx, PyTypeObject *type)
+ 
+ 
+ .. c:function::  PyObject * PycairoFontFace_FromFontFace(cairo_font_face_t *font_face)
+@@ -135,7 +135,7 @@ Functions
+ .. c:function::  PyObject * PycairoPath_FromPath(cairo_path_t *path)
+ 
+ 
+-.. c:function::  PyObject * PycairoPattern_FromPattern(cairo_pattern_t *pattern, PyObject *base)
++.. c:function::  PyObject * PycairoPattern_FromPattern(cairo_pattern_t *pattern)
+ 
+ 
+ .. c:function::  PyObject * PycairoRegion_FromRegion(cairo_region_t *region)

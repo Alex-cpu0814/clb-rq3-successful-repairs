@@ -1,0 +1,31 @@
+{
+  "bcdev__jpy-64": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "src/test/python/jpy_typeres_test.py::TestTypeResolution::test_ThatInterfaceTypesIncludeMethodsOfExtendedTypes"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "src/test/python/jpy_typeres_test.py::TestTypeResolution::test_ThatTypeIsResolvedLate"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

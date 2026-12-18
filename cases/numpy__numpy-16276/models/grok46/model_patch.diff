@@ -1,0 +1,89 @@
+diff --git a/numpy/core/src/multiarray/methods.c b/numpy/core/src/multiarray/methods.c
+index 8a659fa..5537ff6 100644
+--- a/numpy/core/src/multiarray/methods.c
++++ b/numpy/core/src/multiarray/methods.c
+@@ -101,6 +101,22 @@ forward_ndarray_method(PyArrayObject *self, PyObject *args, PyObject *kwds,
+         return forward_ndarray_method(self, args, kwds, callable)
+ 
+ 
++/*
++ * Return `obj` unchanged when an `out` argument was provided, including
++ * 0-d arrays. This matches ufunc behavior, which always returns `out` by
++ * identity. Without `out`, 0-d arrays are converted to scalars.
++ * Steals a reference to obj.
++ */
++static PyObject *
++return_with_identity_if_out(PyArrayObject *obj, PyArrayObject *out)
++{
++    if (out == NULL) {
++        return PyArray_Return(obj);
++    }
++    return (PyObject *)obj;
++}
++
++
+ static PyObject *
+ array_take(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ {
+@@ -117,8 +133,9 @@ array_take(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_ClipmodeConverter, &mode))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)
+-                PyArray_TakeFrom(self, indices, dimension, out, mode));
++    return return_with_identity_if_out(
++                (PyArrayObject *)PyArray_TakeFrom(self, indices, dimension, out, mode),
++                out);
+ }
+ 
+ static PyObject *
+@@ -274,7 +291,8 @@ array_argmax(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_ArgMax(self, axis, out));
++    return return_with_identity_if_out(
++                (PyArrayObject *)PyArray_ArgMax(self, axis, out), out);
+ }
+ 
+ static PyObject *
+@@ -289,7 +307,8 @@ array_argmin(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_ArgMin(self, axis, out));
++    return return_with_identity_if_out(
++                (PyArrayObject *)PyArray_ArgMin(self, axis, out), out);
+ }
+ 
+ static PyObject *
+@@ -1189,7 +1208,8 @@ array_choose(PyArrayObject *self, PyObject *args, PyObject *kwds)
+         return NULL;
+     }
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_Choose(self, choices, out, clipmode));
++    return return_with_identity_if_out(
++                (PyArrayObject *)PyArray_Choose(self, choices, out, clipmode), out);
+ }
+ 
+ static PyObject *
+@@ -2326,7 +2346,8 @@ array_trace(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ 
+     rtype = _CHKTYPENUM(dtype);
+     Py_XDECREF(dtype);
+-    return PyArray_Return((PyArrayObject *)PyArray_Trace(self, offset, axis1, axis2, rtype, out));
++    return return_with_identity_if_out(
++                (PyArrayObject *)PyArray_Trace(self, offset, axis1, axis2, rtype, out), out);
+ }
+ 
+ #undef _CHKTYPENUM
+@@ -2411,7 +2432,8 @@ array_round(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out)) {
+         return NULL;
+     }
+-    return PyArray_Return((PyArrayObject *)PyArray_Round(self, decimals, out));
++    return return_with_identity_if_out(
++                (PyArrayObject *)PyArray_Round(self, decimals, out), out);
+ }
+ 
+ 

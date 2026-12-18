@@ -1,0 +1,34 @@
+{
+  "mseifert04__iteration_utilities-157": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "tests/test_itemidxkey.py::test_itemidxkey_repr2",
+          "tests/test_seen.py::test_seen_repr1"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "tests/test_itemidxkey.py::test_itemidxkey_repr1",
+          "tests/test_itemidxkey.py::test_itemidxkey_failure1",
+          "tests/test_itemidxkey.py::test_itemidxkey_failure2"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

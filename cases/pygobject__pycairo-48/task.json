@@ -1,0 +1,9 @@
+{
+  "instance_id": "pygobject__pycairo-48",
+  "repo": "pygobject/pycairo",
+  "fix_commit": "42eb8a30f57676e74a194be297d051f457cebf23",
+  "base_commit": "afee8cfba448e8c6c100afc6015d31c6aa37e172",
+  "fix_commit_url": "https://github.com/pygobject/pycairo/commit/42eb8a30f57676e74a194be297d051f457cebf23",
+  "gold_patch": "cases/pygobject__pycairo-48/gold.patch",
+  "gold_patch_sha256": "f250b737544b17e67253af8cb8459591854280a52d7e3831f008ff023c8fbbbb"
+}

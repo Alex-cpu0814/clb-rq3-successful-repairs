@@ -1,0 +1,196 @@
+diff --git a/docs/reST/ref/draw.rst b/docs/reST/ref/draw.rst
+index c82d021..25b5430 100644
+--- a/docs/reST/ref/draw.rst
++++ b/docs/reST/ref/draw.rst
+@@ -66,10 +66,11 @@ object around the draw calls (see :func:`pygame.Surface.lock` and
+          |
+ 
+          .. note::
+-            When using ``width`` values ``> 1``, the edge lines will grow
+-            outside the original boundary of the rect. For more details on
+-            how the thickness for edge lines grow, refer to the ``width`` notes
+-            of the :func:`pygame.draw.line` function.
++            When using ``width`` values ``> 1``, the edge lines grow inward
++            from the original boundary of the ``rect`` parameter and the
++            corners are square (not rounded or beveled). If ``width`` is large
++            enough that the interior would be completely filled, the rectangle
++            is filled instead.
+    :param int border_radius: (optional) used for drawing rectangle with rounded corners.
+       The supported range is [0, min(height, width) / 2], with 0 representing a rectangle
+       without rounded corners.
+@@ -99,6 +100,8 @@ object around the draw calls (see :func:`pygame.Surface.lock` and
+ 
+    .. versionchanged:: 2.0.0 Added support for keyword arguments.
+    .. versionchanged:: 2.0.0.dev8 Added support for border radius.
++   .. versionchanged:: 2.1.1 Rect outlines with ``width > 1`` now have square
++      corners and grow inward from the given ``rect``.
+ 
+    .. ## pygame.draw.rect ##
+ 
+diff --git a/src_c/draw.c b/src_c/draw.c
+index 2ac3772..9d43aec 100644
+--- a/src_c/draw.c
++++ b/src_c/draw.c
+@@ -77,6 +77,8 @@ static void
+ draw_round_rect(SDL_Surface *surf, int x1, int y1, int x2, int y2, int radius,
+                 int width, Uint32 color, int top_left, int top_right,
+                 int bottom_left, int bottom_right, int *drawn_area);
++static int
++draw_fillrect(SDL_Surface *surf, Uint32 color, SDL_Rect *rect, int *drawn_area);
+ 
+ // validation of a draw color
+ #define CHECK_LOAD_COLOR(colorobj)                                         \
+@@ -865,19 +867,16 @@ rect(PyObject *self, PyObject *args, PyObject *kwargs)
+ {
+     pgSurfaceObject *surfobj = NULL;
+     PyObject *colorobj = NULL, *rectobj = NULL;
+-    PyObject *points = NULL, *poly_args = NULL, *ret = NULL;
+     SDL_Rect *rect = NULL, temp;
+     SDL_Surface *surf = NULL;
+     Uint8 rgba[4];
+     Uint32 color;
+-    int t, l, b, r, width = 0, radius = 0; /* Default values. */
+-    int x, y, w, h; /* Fields for the rounded rect draw to "normalize" into */
++    int width = 0, radius = 0; /* Default values. */
++    int x, y, w, h; /* Fields to "normalize" the rect into */
+     int top_left_radius = -1, top_right_radius = -1, bottom_left_radius = -1,
+         bottom_right_radius = -1;
+     SDL_Rect sdlrect;
+-    SDL_Rect cliprect;
+-    int result;
+-    SDL_Rect clipped;
++    int result = 0;
+     int drawn_area[4] = {INT_MAX, INT_MAX, INT_MIN,
+                          INT_MIN}; /* Used to store bounding box values */
+     static char *keywords[] = {"surface",
+@@ -921,46 +920,66 @@ rect(PyObject *self, PyObject *args, PyObject *kwargs)
+     if ((radius <= 0 && top_left_radius <= 0 && top_right_radius <= 0 &&
+          bottom_left_radius <= 0 && bottom_right_radius <= 0) ||
+         abs(rect->w) < 2 || abs(rect->h) < 2) {
+-        if (width > 0) {
+-            l = rect->x;
+-            r = rect->x + rect->w - 1;
+-            t = rect->y;
+-            b = rect->y + rect->h - 1;
+-            points =
+-                Py_BuildValue("((ii)(ii)(ii)(ii))", l, t, r, t, r, b, l, b);
+-            poly_args =
+-                Py_BuildValue("(OONi)", surfobj, colorobj, points, width);
+-            if (NULL == poly_args) {
+-                return NULL; /* Exception already set. */
+-            }
++        /* Normalize negative width/height so filled and outlined rects share
++           the same inclusive pixel bounds. */
++        x = rect->x;
++        y = rect->y;
++        w = rect->w;
++        h = rect->h;
++        if (w < 0) {
++            x += w;
++            w = -w;
++        }
++        if (h < 0) {
++            y += h;
++            h = -h;
++        }
++
++        pgSurface_Prep(surfobj);
++        pgSurface_Lock(surfobj);
+ 
+-            ret = polygon(NULL, poly_args, NULL);
+-            Py_DECREF(poly_args);
+-            return ret;
++        /* If the requested thickness would fill the interior, just fill.
++           Using (dim + 1) / 2 avoids overflowing on large width values. */
++        if (width == 0 || (w > 0 && width >= (w + 1) / 2) ||
++            (h > 0 && width >= (h + 1) / 2)) {
++            sdlrect.x = x;
++            sdlrect.y = y;
++            sdlrect.w = w;
++            sdlrect.h = h;
++            result = draw_fillrect(surf, color, &sdlrect, drawn_area);
+         }
+         else {
+-            sdlrect.x = rect->x;
+-            sdlrect.y = rect->y;
+-            sdlrect.w = rect->w;
+-            sdlrect.h = rect->h;
+-
+-            SDL_GetClipRect(surf, &cliprect);
+-
+-            /* SDL_FillRect respects the clip rect already, but in order to
+-               return the drawn area, we need to do this here, and keep the
+-               pointer to the result in clipped */
+-            if (!SDL_IntersectRect(&sdlrect, &cliprect, &clipped)) {
+-                return pgRect_New4(rect->x, rect->y, 0, 0);
+-            }
+-            pgSurface_Prep(surfobj);
+-            pgSurface_Lock(surfobj);
+-            result = SDL_FillRect(surf, &clipped, color);
+-            pgSurface_Unlock(surfobj);
+-            pgSurface_Unprep(surfobj);
+-            if (result != 0)
+-                return RAISE(pgExc_SDLError, SDL_GetError());
+-            return pgRect_New(&clipped);
+-        }
++            /* Draw 4 filled rects to get square corners. Thickness grows
++               inward from the original rectangle boundary.
++                 T T T T T T T T T T
++                 T T T T T T T T T T
++                 L L             R R
++                 L L             R R
++                 B B B B B B B B B B
++                 B B B B B B B B B B
++             */
++            sdlrect.x = x;
++            sdlrect.y = y;
++            sdlrect.w = w;
++            sdlrect.h = width;
++            result = draw_fillrect(surf, color, &sdlrect, drawn_area);
++
++            sdlrect.y = y + h - width;
++            result |= draw_fillrect(surf, color, &sdlrect, drawn_area);
++
++            sdlrect.y = y;
++            sdlrect.w = width;
++            sdlrect.h = h;
++            result |= draw_fillrect(surf, color, &sdlrect, drawn_area);
++
++            sdlrect.x = x + w - width;
++            result |= draw_fillrect(surf, color, &sdlrect, drawn_area);
++        }
++
++        pgSurface_Unlock(surfobj);
++        pgSurface_Unprep(surfobj);
++        if (result != 0)
++            return RAISE(pgExc_SDLError, SDL_GetError());
+     }
+     else {
+         if (!pgSurface_Lock(surfobj)) {
+@@ -1081,6 +1100,26 @@ add_pixel_to_drawn_list(int x, int y, int *pts)
+     }
+ }
+ 
++static int
++draw_fillrect(SDL_Surface *surf, Uint32 color, SDL_Rect *rect, int *drawn_area)
++{
++    SDL_Rect clipped;
++
++    if (rect->w <= 0 || rect->h <= 0) {
++        return 0;
++    }
++    if (!SDL_IntersectRect(rect, &surf->clip_rect, &clipped)) {
++        return 0;
++    }
++    if (SDL_FillRect(surf, &clipped, color) == -1) {
++        return -1;
++    }
++    add_pixel_to_drawn_list(clipped.x, clipped.y, drawn_area);
++    add_pixel_to_drawn_list(clipped.x + clipped.w - 1,
++                            clipped.y + clipped.h - 1, drawn_area);
++    return 0;
++}
++
+ static int
+ clip_line(SDL_Surface *surf, int *x1, int *y1, int *x2, int *y2)
+ {

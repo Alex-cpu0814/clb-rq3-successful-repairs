@@ -1,0 +1,59 @@
+diff --git a/src/main/c/jpy_jtype.c b/src/main/c/jpy_jtype.c
+index f12a8e0..83cb37c 100644
+--- a/src/main/c/jpy_jtype.c
++++ b/src/main/c/jpy_jtype.c
+@@ -1060,7 +1060,13 @@ int JType_ProcessClassMethods(JNIEnv* jenv, JPy_JType* type)
+ 
+     classRef = type->classRef;
+ 
+-    methods = (*jenv)->CallObjectMethod(jenv, classRef, JPy_Class_GetDeclaredMethods_MID);
++    // Java interfaces do not have a superclass in the JNI type hierarchy, so
++    // use Class.getMethods() to include methods inherited from superinterfaces.
++    if (type->isInterface) {
++        methods = (*jenv)->CallObjectMethod(jenv, classRef, JPy_Class_GetMethods_MID);
++    } else {
++        methods = (*jenv)->CallObjectMethod(jenv, classRef, JPy_Class_GetDeclaredMethods_MID);
++    }
+     methodCount = (*jenv)->GetArrayLength(jenv, methods);
+ 
+     JPy_DIAG_PRINT(JPy_DIAG_F_TYPE, "JType_ProcessClassMethods: methodCount=%d\n", methodCount);
+diff --git a/src/main/c/jpy_module.c b/src/main/c/jpy_module.c
+index a8966a3..094ab75 100644
+--- a/src/main/c/jpy_module.c
++++ b/src/main/c/jpy_module.c
+@@ -136,6 +136,7 @@ jmethodID JPy_Class_GetName_MID = NULL;
+ jmethodID JPy_Class_GetDeclaredConstructors_MID = NULL;
+ jmethodID JPy_Class_GetDeclaredFields_MID = NULL;
+ jmethodID JPy_Class_GetDeclaredMethods_MID = NULL;
++jmethodID JPy_Class_GetMethods_MID = NULL;
+ jmethodID JPy_Class_GetComponentType_MID = NULL;
+ jmethodID JPy_Class_IsPrimitive_MID = NULL;
+ jmethodID JPy_Class_IsInterface_MID = NULL;
+@@ -727,6 +728,7 @@ int JPy_InitGlobalVars(JNIEnv* jenv)
+     DEFINE_METHOD(JPy_Class_GetName_MID, JPy_Class_JClass, "getName", "()Ljava/lang/String;");
+     DEFINE_METHOD(JPy_Class_GetDeclaredConstructors_MID, JPy_Class_JClass, "getDeclaredConstructors", "()[Ljava/lang/reflect/Constructor;");
+     DEFINE_METHOD(JPy_Class_GetDeclaredMethods_MID, JPy_Class_JClass, "getDeclaredMethods", "()[Ljava/lang/reflect/Method;");
++    DEFINE_METHOD(JPy_Class_GetMethods_MID, JPy_Class_JClass, "getMethods", "()[Ljava/lang/reflect/Method;");
+     DEFINE_METHOD(JPy_Class_GetDeclaredFields_MID, JPy_Class_JClass, "getDeclaredFields", "()[Ljava/lang/reflect/Field;");
+     DEFINE_METHOD(JPy_Class_GetComponentType_MID, JPy_Class_JClass, "getComponentType", "()Ljava/lang/Class;");
+     DEFINE_METHOD(JPy_Class_IsPrimitive_MID, JPy_Class_JClass, "isPrimitive", "()Z");
+@@ -864,6 +866,7 @@ void JPy_ClearGlobalVars(JNIEnv* jenv)
+     JPy_Class_GetDeclaredConstructors_MID = NULL;
+     JPy_Class_GetDeclaredFields_MID = NULL;
+     JPy_Class_GetDeclaredMethods_MID = NULL;
++    JPy_Class_GetMethods_MID = NULL;
+     JPy_Class_GetComponentType_MID = NULL;
+     JPy_Class_IsPrimitive_MID = NULL;
+     JPy_Class_IsInterface_MID = NULL;
+diff --git a/src/main/c/jpy_module.h b/src/main/c/jpy_module.h
+index 1f49fb3..f8e8837 100644
+--- a/src/main/c/jpy_module.h
++++ b/src/main/c/jpy_module.h
+@@ -127,6 +127,7 @@ extern jmethodID JPy_Class_GetName_MID;
+ extern jmethodID JPy_Class_GetDeclaredConstructors_MID;
+ extern jmethodID JPy_Class_GetDeclaredFields_MID;
+ extern jmethodID JPy_Class_GetDeclaredMethods_MID;
++extern jmethodID JPy_Class_GetMethods_MID;
+ extern jmethodID JPy_Class_GetComponentType_MID;
+ extern jmethodID JPy_Class_IsPrimitive_MID;
+ extern jmethodID JPy_Class_IsInterface_MID;

@@ -1,0 +1,110 @@
+diff --git a/NEWS b/NEWS
+index 0d9baf1..047799d 100644
+--- a/NEWS
++++ b/NEWS
+@@ -1,3 +1,10 @@
++1.13.3 - not yet released
++-------------------------
++
++Fixes:
++  * Fix a memory leak in :meth:`ImageSurface.get_data` under Python 3. :bug:`40`
++
++
+ 1.13.2 - 2017-05-21
+ -------------------
+ 
+diff --git a/cairo/surface.c b/cairo/surface.c
+index bf86774..0df91a2 100644
+--- a/cairo/surface.c
++++ b/cairo/surface.c
+@@ -765,22 +765,20 @@ image_surface_format_stride_for_width (PyObject *self, PyObject *args) {
+ static PyObject *
+ image_surface_get_data (PycairoImageSurface *o) {
+ #if PY_MAJOR_VERSION >= 3
+-  Py_buffer view;
+   cairo_surface_t *surface;
+-  int height, stride;
+-  unsigned char * buffer;
++  unsigned char *buffer;
+ 
+   surface = o->surface;
+   buffer = cairo_image_surface_get_data (surface);
+   if (buffer == NULL) {
+     Py_RETURN_NONE;
+   }
+-  height = cairo_image_surface_get_height (surface);
+-  stride = cairo_image_surface_get_stride (surface);
+-  if (PyBuffer_FillInfo (&view, (PyObject *)o, buffer, height * stride, 0, 0) < 0)
+-    return NULL;
+-
+-  return PyMemoryView_FromBuffer (&view);
++  /* Let the memoryview take a reference on the surface through the buffer
++   * protocol implemented by PycairoImageSurface_Type. This way the surface
++   * (and the cairo buffer it holds) is kept alive as long as the memoryview
++   * is alive and no reference is leaked when the memoryview goes away.
++   */
++  return PyMemoryView_FromObject ((PyObject *)o);
+ #else
+   return PyBuffer_FromReadWriteObject((PyObject *)o, 0, Py_END_OF_BUFFER);
+ #endif
+@@ -880,6 +878,48 @@ static PyBufferProcs image_surface_as_buffer = {
+ };
+ #endif
+ 
++#if PY_MAJOR_VERSION >= 3
++/* Buffer protocol for the new style buffer interface, used by
++ * ImageSurface.get_data() and things taking a buffer of a
++ * PycairoImageSurface e.g. numpy.
++ */
++static int
++image_surface_getbuffer (PycairoImageSurface *o, Py_buffer *view, int flags) {
++  cairo_surface_t *surface = o->surface;
++  unsigned char *buffer;
++  int height, stride;
++
++  /* just a query if the object supports the protocol */
++  if (view == NULL)
++    return 0;
++
++  buffer = cairo_image_surface_get_data (surface);
++  if (buffer == NULL) {
++    PyErr_SetString (PyExc_BufferError,
++                     "the ImageSurface has no data attached");
++    return -1;
++  }
++  height = cairo_image_surface_get_height (surface);
++  stride = cairo_image_surface_get_stride (surface);
++
++  /* PyBuffer_FillInfo() takes a new reference on the exporter, which is
++   * released again by PyBuffer_Release() once the last view on the buffer
++   * is gone.
++   */
++  return PyBuffer_FillInfo (view, (PyObject *)o, buffer,
++                            (Py_ssize_t)height * stride, 0, flags);
++}
++
++/* Nothing to do on release, the memory is owned by the cairo surface and
++ * stays valid as long as the surface object is alive (the view keeps a
++ * reference to it).
++ */
++static PyBufferProcs image_surface_as_buffer = {
++  (getbufferproc)image_surface_getbuffer,
++  (releasebufferproc)0,
++};
++#endif
++
+ static PyMethodDef image_surface_methods[] = {
+   {"create_for_data",(PyCFunction)image_surface_create_for_data,
+    METH_VARARGS | METH_CLASS},
+@@ -918,11 +958,7 @@ PyTypeObject PycairoImageSurface_Type = {
+   0,                                  /* tp_str */
+   0,                                  /* tp_getattro */
+   0,                                  /* tp_setattro */
+-#if PY_MAJOR_VERSION < 3
+   &image_surface_as_buffer,           /* tp_as_buffer */
+-#else
+-  0,                                  /* tp_as_buffer */
+-#endif
+ #if PY_MAJOR_VERSION < 3
+   Py_TPFLAGS_DEFAULT |
+      Py_TPFLAGS_HAVE_GETCHARBUFFER,   /* tp_flags */

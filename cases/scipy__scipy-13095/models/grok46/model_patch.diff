@@ -1,0 +1,170 @@
+diff --git a/scipy/ndimage/interpolation.py b/scipy/ndimage/interpolation.py
+index 8f5f1bc..49b2917 100644
+--- a/scipy/ndimage/interpolation.py
++++ b/scipy/ndimage/interpolation.py
+@@ -597,7 +597,7 @@ def affine_transform(input, matrix, offset=0.0, output_shape=None,
+             "SciPy 0.18.0."
+         )
+         _nd_image.zoom_shift(filtered, matrix, offset/matrix, output, order,
+-                             mode, cval, npad)
++                             mode, cval, npad, False)
+     else:
+         _nd_image.geometric_transform(filtered, None, None, matrix, offset,
+                                       output, order, mode, cval, npad, None,
+@@ -673,13 +673,13 @@ def shift(input, shift, output=None, order=3, mode='constant', cval=0.0,
+     if not shift.flags.contiguous:
+         shift = shift.copy()
+     _nd_image.zoom_shift(filtered, None, shift, output, order, mode, cval,
+-                         npad)
++                         npad, False)
+     return output
+ 
+ 
+ @docfiller
+ def zoom(input, zoom, output=None, order=3, mode='constant', cval=0.0,
+-         prefilter=True):
++         prefilter=True, *, grid_mode=False):
+     """
+     Zoom an array.
+ 
+@@ -698,6 +698,24 @@ def zoom(input, zoom, output=None, order=3, mode='constant', cval=0.0,
+     %(mode_interp_constant)s
+     %(cval)s
+     %(prefilter)s
++    grid_mode : bool, optional
++        If False, the distance from the pixel centers is zoomed. Otherwise, the
++        distance including the full pixel extent is used. For example, a 1d
++        signal of length 5 is considered to have length 4 between the first and
++        last point when `grid_mode` is False, and length 5 when `grid_mode` is
++        True. See the following visual illustration:
++
++        .. code-block:: text
++
++                | pixel | pixel | pixel |
++                     |   1   |   2   |   3   |     zoom = 2
++                |   1   |   2   |   3   |          grid_mode = False
++                | 1 | 2 | 3 | 4 | 5 | 6 |          grid_mode = True
++
++        For example, a 1d zoom of 2 with ``grid_mode=True`` is equivalent to
++        ``numpy.kron(input, [1, 1])`` for ``order=0``.
++
++        .. versionadded:: 1.6.0
+ 
+     Returns
+     -------
+@@ -747,7 +765,8 @@ def zoom(input, zoom, output=None, order=3, mode='constant', cval=0.0,
+         # import under different name to avoid confusion with zoom parameter
+         from scipy.ndimage.interpolation import zoom as _zoom
+ 
+-        kwargs = dict(order=order, mode=mode, cval=cval, prefilter=prefilter)
++        kwargs = dict(order=order, mode=mode, cval=cval, prefilter=prefilter,
++                      grid_mode=grid_mode)
+         _zoom(input.real, zoom, output=output.real, **kwargs)
+         _zoom(input.imag, zoom, output=output.imag, **kwargs)
+         return output
+@@ -758,16 +777,31 @@ def zoom(input, zoom, output=None, order=3, mode='constant', cval=0.0,
+     else:
+         npad = 0
+         filtered = input
++    if grid_mode:
++        # warn about modes that may have surprising behavior
++        suggest_mode = {'constant': 'grid-constant',
++                        'wrap': 'grid-wrap'}
++        if mode in suggest_mode:
++            warnings.warn(
++                "It is recommended to use mode = {} instead of {} when "
++                "grid_mode is True.".format(suggest_mode[mode], mode)
++            )
+     mode = _ni_support._extend_mode_to_code(mode)
+ 
+-    zoom_div = numpy.array(output_shape, float) - 1
++    zoom_div = numpy.array(output_shape, float)
++    zoom_nominator = numpy.array(input.shape, float)
++    if not grid_mode:
++        zoom_div -= 1
++        zoom_nominator -= 1
++
+     # Zooming to infinite values is unpredictable, so just choose
+     # zoom factor 1 instead
+-    zoom = numpy.divide(numpy.array(input.shape) - 1, zoom_div,
++    zoom = numpy.divide(zoom_nominator, zoom_div,
+                         out=numpy.ones_like(input.shape, dtype=numpy.float64),
+                         where=zoom_div != 0)
+     zoom = numpy.ascontiguousarray(zoom)
+-    _nd_image.zoom_shift(filtered, zoom, None, output, order, mode, cval, npad)
++    _nd_image.zoom_shift(filtered, zoom, None, output, order, mode, cval, npad,
++                         grid_mode)
+     return output
+ 
+ 
+diff --git a/scipy/ndimage/src/nd_image.c b/scipy/ndimage/src/nd_image.c
+index 0e8a854..fd033cf 100644
+--- a/scipy/ndimage/src/nd_image.c
++++ b/scipy/ndimage/src/nd_image.c
+@@ -819,18 +819,18 @@ static PyObject *Py_ZoomShift(PyObject *obj, PyObject *args)
+ {
+     PyArrayObject *input = NULL, *output = NULL, *shift = NULL;
+     PyArrayObject *zoom = NULL;
+-    int mode, order, nprepad;
++    int mode, order, nprepad, grid_mode;
+     double cval;
+ 
+-    if (!PyArg_ParseTuple(args, "O&O&O&O&iidi",
++    if (!PyArg_ParseTuple(args, "O&O&O&O&iidii",
+                           NI_ObjectToInputArray, &input,
+                           NI_ObjectToOptionalInputArray, &zoom,
+                           NI_ObjectToOptionalInputArray, &shift,
+                           NI_ObjectToOutputArray, &output,
+-                          &order, &mode, &cval, &nprepad))
++                          &order, &mode, &cval, &nprepad, &grid_mode))
+         goto exit;
+ 
+-    NI_ZoomShift(input, zoom, shift, output, order, (NI_ExtendMode)mode, cval, nprepad);
++    NI_ZoomShift(input, zoom, shift, output, order, (NI_ExtendMode)mode, cval, nprepad, grid_mode);
+     #ifdef HAVE_WRITEBACKIFCOPY
+         PyArray_ResolveWritebackIfCopy(output);
+     #endif
+diff --git a/scipy/ndimage/src/ni_interpolation.c b/scipy/ndimage/src/ni_interpolation.c
+index 83ad542..905da1f 100644
+--- a/scipy/ndimage/src/ni_interpolation.c
++++ b/scipy/ndimage/src/ni_interpolation.c
+@@ -640,7 +640,8 @@ NI_GeometricTransform(PyArrayObject *input, int (*map)(npy_intp*, double*,
+ 
+ int NI_ZoomShift(PyArrayObject *input, PyArrayObject* zoom_ar,
+                  PyArrayObject* shift_ar, PyArrayObject *output,
+-                 int order, int mode, double cval, int nprepad)
++                 int order, int mode, double cval, int nprepad,
++                 int grid_mode)
+ {
+     char *po, *pi;
+     npy_intp **zeros = NULL, **offsets = NULL, ***edge_offsets = NULL;
+@@ -767,10 +768,17 @@ int NI_ZoomShift(PyArrayObject *input, PyArrayObject* zoom_ar,
+             zoom = zooms[jj];
+         for(kk = 0; kk < odimensions[jj]; kk++) {
+             double cc = (double)kk;
++            if (zooms && grid_mode) {
++                /* Use pixel centers rather than corners when grid_mode */
++                cc += 0.5;
++            }
+             if (shifts)
+                 cc += shift;
+             if (zooms)
+                 cc *= zoom;
++            if (zooms && grid_mode) {
++                cc -= 0.5;
++            }
+             cc += (double)nprepad;
+             if ((mode != NI_EXTEND_GRID_CONSTANT) && (mode != NI_EXTEND_NEAREST)) {
+                 /* if the input coordinate is outside the borders, map it: */
+diff --git a/scipy/ndimage/src/ni_interpolation.h b/scipy/ndimage/src/ni_interpolation.h
+index f0beaca..53d3e2d 100644
+--- a/scipy/ndimage/src/ni_interpolation.h
++++ b/scipy/ndimage/src/ni_interpolation.h
+@@ -38,6 +38,6 @@ int NI_GeometricTransform(PyArrayObject*, int (*)(npy_intp*, double*, int, int,
+                                                     PyArrayObject*, PyArrayObject*, int, int,
+                                                     double, int);
+ int NI_ZoomShift(PyArrayObject*, PyArrayObject*, PyArrayObject*,
+-                                 PyArrayObject*, int, int, double, int);
++                                 PyArrayObject*, int, int, double, int, int);
+ 
+ #endif

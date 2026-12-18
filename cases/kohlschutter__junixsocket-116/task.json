@@ -1,0 +1,9 @@
+{
+  "instance_id": "kohlschutter__junixsocket-116",
+  "repo": "kohlschutter/junixsocket",
+  "fix_commit": "f8f280c8b27c47b17d627eb0efd2e33317d4b46d",
+  "base_commit": "7578a2470871e12dd72716925f60d857ad7eb409",
+  "fix_commit_url": "https://github.com/kohlschutter/junixsocket/commit/f8f280c8b27c47b17d627eb0efd2e33317d4b46d",
+  "gold_patch": "cases/kohlschutter__junixsocket-116/gold.patch",
+  "gold_patch_sha256": "99b0b92a0fc924639d9dac845898f49dcf061f808676408cb0c4b13a9e70470f"
+}

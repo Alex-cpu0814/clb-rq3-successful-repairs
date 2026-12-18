@@ -1,0 +1,45 @@
+diff --git a/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c b/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
+index fc32a4e..2f3dc48 100644
+--- a/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
++++ b/junixsocket-native/src/main/c/org_newsclub_net_unix_NativeUnixSocket.c
+@@ -114,6 +114,13 @@ typedef struct sockaddr_un
+ #include <unistd.h>
+ #include <stdbool.h>
+ 
++#if defined(__GLIBC__)
++// Use glibc's versioned stat entry point for compatibility with older glibc releases.
++#  define junixsocket_stat(path, buf) __xstat(_STAT_VER, path, buf)
++#else
++#  define junixsocket_stat(path, buf) stat(path, buf)
++#endif
++
+ #ifndef FIONREAD
+ #include <sys/filio.h>
+ #endif 
+@@ -696,7 +703,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_accept(
+         struct stat fdStat;
+ 
+         // It's OK when the file's gone, but not OK if it refers to another inode.
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == 0) {
+             ino_t statInode = fdStat.st_ino;
+ 
+@@ -986,7 +993,7 @@ JNIEXPORT jlong JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_bind(
+         inode = 0;
+     } else {
+ #if !defined(_WIN32)
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == -1) {
+             myErr = errno;
+             _closeFd(env, fd, serverHandle);
+@@ -1115,7 +1122,7 @@ JNIEXPORT void JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_connect(
+         struct stat fdStat;
+ 
+         // It's OK when the file's gone, but not OK if it refers to another inode.
+-        int statRes = stat(su.sun_path, &fdStat);
++        int statRes = junixsocket_stat(su.sun_path, &fdStat);
+         if(statRes == 0) {
+             ino_t statInode = fdStat.st_ino;
+ 

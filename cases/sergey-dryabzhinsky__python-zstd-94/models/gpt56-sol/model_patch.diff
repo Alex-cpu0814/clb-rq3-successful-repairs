@@ -1,0 +1,23 @@
+diff --git a/src/python-zstd.c b/src/python-zstd.c
+index b418178..a037ee9 100644
+--- a/src/python-zstd.c
++++ b/src/python-zstd.c
+@@ -41,6 +41,7 @@
+ #include "pythoncapi_compat.h"    // Py_SET_SIZE() for Python 3.8 and older
+ 
+ #include "bytesobject.h"
++#define ZSTD_STATIC_LINKING_ONLY
+ #include "zstd.h"
+ #include "util.h"
+ #include "python-zstd.h"
+@@ -152,8 +153,8 @@ static PyObject *py_zstd_uncompress(PyObject* self, PyObject *args)
+         return NULL;
+ #endif
+ 
+-    dest_size = (uint64_t) ZSTD_getFrameContentSize(source, source_size);
+-    if (dest_size == ZSTD_CONTENTSIZE_UNKNOWN || dest_size == ZSTD_CONTENTSIZE_ERROR) {
++    dest_size = (uint64_t) ZSTD_findDecompressedSize(source, source_size);
++    if (source_size == 0 || dest_size == ZSTD_CONTENTSIZE_UNKNOWN || dest_size == ZSTD_CONTENTSIZE_ERROR) {
+         PyErr_Format(ZstdError, "Input data invalid or missing content size in frame header.");
+         return NULL;
+     }

@@ -1,0 +1,150 @@
+diff --git a/doc/sphinx/sqlite3.rst b/doc/sphinx/sqlite3.rst
+index e057687..88043df 100644
+--- a/doc/sphinx/sqlite3.rst
++++ b/doc/sphinx/sqlite3.rst
+@@ -364,6 +364,44 @@ Connection Objects
+    method with :const:`None` for *handler*.
+ 
+ 
++.. method:: Connection.set_limit(limit, value)
++
++   Sets a runtime *limit* of the connection to *value*.  *limit* must be one of
++   the ``SQLITE_LIMIT_`` constants of the :mod:`sqlite3` module, e. g.
++   :const:`SQLITE_LIMIT_LENGTH`, :const:`SQLITE_LIMIT_VARIABLE_NUMBER` or
++   :const:`SQLITE_LIMIT_COMPOUND_SELECT`.
++
++   The value the limit had before it was changed is returned.  Note that
++   SQLite will never raise a limit above the compile-time maximum (the
++   corresponding ``SQLITE_MAX_`` constant) of the SQLite library that is in use.
++
++   Example::
++
++      con = sqlite3.connect(":memory:")
++      con.set_limit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 999)
++
++   For compatibility with the :mod:`sqlite3` module of Python 3.11 and later,
++   the method can also be called under the name ``setlimit``.
++
++   Non-standard.
++
++
++.. method:: Connection.get_limit(limit)
++
++   Returns the current value of the runtime *limit* of the connection.
++   *limit* must be one of the ``SQLITE_LIMIT_`` constants of the
++   :mod:`sqlite3` module.
++
++   Example::
++
++      print(con.get_limit(sqlite3.SQLITE_LIMIT_LENGTH))
++
++   For compatibility with the :mod:`sqlite3` module of Python 3.11 and later,
++   the method can also be called under the name ``getlimit``.
++
++   Non-standard.
++
++
+ .. method:: Connection.enable_load_extension(enabled)
+ 
+    This routine allows/disallows the SQLite engine to load SQLite extensions
+diff --git a/src/connection.c b/src/connection.c
+index 537e488..0093100 100644
+--- a/src/connection.c
++++ b/src/connection.c
+@@ -45,6 +45,11 @@
+ #endif
+ #endif
+ 
++/* sqlite3_limit() is available since SQLite 3.5.0 */
++#if SQLITE_VERSION_NUMBER >= 3005000
++#define HAVE_LIMITS
++#endif
++
+ static int pysqlite_connection_set_isolation_level(pysqlite_Connection* self, PyObject* isolation_level);
+ static void _pysqlite_drop_unused_cursor_references(pysqlite_Connection* self);
+ 
+@@ -1077,6 +1082,65 @@ static PyObject* pysqlite_connection_set_progress_handler(pysqlite_Connection* s
+     return Py_None;
+ }
+ 
++#ifdef HAVE_LIMITS
++/* Sets a runtime limit of the connection, e. g. SQLITE_LIMIT_LENGTH.
++ * Returns the value the limit had before it was changed. */
++static PyObject* pysqlite_connection_set_limit(pysqlite_Connection* self, PyObject* args, PyObject* kwargs)
++{
++    static char *kwlist[] = { "limit", "value", NULL };
++    int limit;
++    int value;
++    int old_value;
++
++    if (!pysqlite_check_thread(self) || !pysqlite_check_connection(self)) {
++        return NULL;
++    }
++
++    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ii", kwlist,
++                                     &limit, &value)) {
++        return NULL;
++    }
++
++    old_value = sqlite3_limit(self->db, limit, value);
++
++    /* -1 signals that the limit is not known to SQLite. */
++    if (old_value == -1) {
++        PyErr_Format(pysqlite_OperationalError,
++                     "Error setting limit: %d", limit);
++        return NULL;
++    }
++
++    return PyInt_FromLong(old_value);
++}
++
++/* Queries a runtime limit of the connection, e. g. SQLITE_LIMIT_LENGTH. */
++static PyObject* pysqlite_connection_get_limit(pysqlite_Connection* self, PyObject* args, PyObject* kwargs)
++{
++    static char *kwlist[] = { "limit", NULL };
++    int limit;
++    int value;
++
++    if (!pysqlite_check_thread(self) || !pysqlite_check_connection(self)) {
++        return NULL;
++    }
++
++    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "i", kwlist, &limit)) {
++        return NULL;
++    }
++
++    /* Passing -1 as the new value queries the limit without changing it. */
++    value = sqlite3_limit(self->db, limit, -1);
++
++    if (value == -1) {
++        PyErr_Format(pysqlite_OperationalError,
++                     "Error getting limit: %d", limit);
++        return NULL;
++    }
++
++    return PyInt_FromLong(value);
++}
++#endif /* HAVE_LIMITS */
++
+ #ifdef HAVE_LOAD_EXTENSION
+ static PyObject* pysqlite_enable_load_extension(pysqlite_Connection* self, PyObject* args)
+ {
+@@ -1619,6 +1683,18 @@ static PyMethodDef connection_methods[] = {
+     #endif
+     {"set_progress_handler", (PyCFunction)pysqlite_connection_set_progress_handler, METH_VARARGS|METH_KEYWORDS,
+         PyDoc_STR("Sets progress handler callback. Non-standard.")},
++    #ifdef HAVE_LIMITS
++    {"set_limit", (PyCFunction)pysqlite_connection_set_limit, METH_VARARGS|METH_KEYWORDS,
++        PyDoc_STR("Sets a runtime limit, returns the previous value. Non-standard.")},
++    {"get_limit", (PyCFunction)pysqlite_connection_get_limit, METH_VARARGS|METH_KEYWORDS,
++        PyDoc_STR("Returns the current value of a runtime limit. Non-standard.")},
++    /* The sqlite3 module shipped with Python 3.11+ uses these names for the
++     * very same functionality. */
++    {"setlimit", (PyCFunction)pysqlite_connection_set_limit, METH_VARARGS|METH_KEYWORDS,
++        PyDoc_STR("Sets a runtime limit, returns the previous value. Non-standard.")},
++    {"getlimit", (PyCFunction)pysqlite_connection_get_limit, METH_VARARGS|METH_KEYWORDS,
++        PyDoc_STR("Returns the current value of a runtime limit. Non-standard.")},
++    #endif
+     {"execute", (PyCFunction)pysqlite_connection_execute, METH_VARARGS,
+         PyDoc_STR("Executes a SQL statement. Non-standard.")},
+     {"executemany", (PyCFunction)pysqlite_connection_executemany, METH_VARARGS,

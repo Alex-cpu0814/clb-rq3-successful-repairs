@@ -1,0 +1,79 @@
+diff --git a/src/deepflatten.c b/src/deepflatten.c
+index 2caea97..2393d2c 100644
+--- a/src/deepflatten.c
++++ b/src/deepflatten.c
+@@ -118,6 +118,7 @@ static PyObject *
+ deepflatten_next(PyIUObject_DeepFlatten *self)
+ {
+     PyObject *activeiterator, *item, *temp;
++    int ok;
+ 
+     if (self->currentdepth < 0) {
+         return NULL;
+@@ -166,33 +167,46 @@ deepflatten_next(PyIUObject_DeepFlatten *self)
+             return item;
+ 
+         /* First check if the item is an instance of the ignored types, if
+-           it is, then simply return it. */
+-        } else if (self->ignore && PyObject_IsInstance(item, self->ignore)) {
+-            return item;
++           so, then simply return it. */
++        } else if (self->ignore &&
++                (ok = PyObject_IsInstance(item, self->ignore))) {
++            /* isinstance returned 1 (True) */
++            if (ok == 1) {
++                return item;
++            /* isinstance returned -1 (exception) */
++            } else {
++                Py_DECREF(item);
++                return NULL;
++            }
+ 
+         /* If types is given then check if it's an instance thereof and if
+            so replace activeiterator, otherwise return the item. */
+         } else if (self->types) {
+-            if (PyObject_IsInstance(item, self->types)) {
+-                /* Check if it's a builtin-string-type and if so set
+-                   "isstring". Check for the exact type because sub types might
+-                   have custom __iter__ methods, better not to interfere with
+-                   these. */
++            ok = PyObject_IsInstance(item, self->types);
++            /* isinstance returned 0 (False) */
++            if (ok == 0) {
++                return item;
++            /* isinstance returned -1 (exception) */
++            } else if (ok == -1) {
++                Py_DECREF(item);
++                return NULL;
++            }
++            /* Check if it's a builtin-string-type and if so set
++               "isstring". Check for the exact type because sub types might
++               have custom __iter__ methods, better not to interfere with
++               these. */
+ #if PY_MAJOR_VERSION == 2
+-                if (PyString_CheckExact(item) || PyUnicode_CheckExact(item)) {
++            if (PyString_CheckExact(item) || PyUnicode_CheckExact(item)) {
+ #else
+-                if (PyBytes_CheckExact(item) || PyUnicode_CheckExact(item)) {
++            if (PyBytes_CheckExact(item) || PyUnicode_CheckExact(item)) {
+ #endif
+-                    self->isstring = 1;
+-                }
+-                self->currentdepth++;
+-                activeiterator = PyObject_GetIter(item);
+-                Py_DECREF(item);
+-                if (activeiterator == NULL) {
+-                    return NULL;
+-                }
+-            } else {
+-                return item;
++                self->isstring = 1;
++            }
++            self->currentdepth++;
++            activeiterator = PyObject_GetIter(item);
++            Py_DECREF(item);
++            if (activeiterator == NULL) {
++                return NULL;
+             }
+ 
+         /* If no types are given just try to convert it to an iterator and

@@ -1,0 +1,69 @@
+diff --git a/src/surface_fill.c b/src/surface_fill.c
+index b5f5474..df62f3e 100644
+--- a/src/surface_fill.c
++++ b/src/surface_fill.c
+@@ -800,6 +800,64 @@ surface_fill_blend (SDL_Surface *surface, SDL_Rect *rect, Uint32 color,
+ {
+     int result = -1;
+     int locked = 0;
++    SDL_Rect tmp;
++
++    /* If no rectangle was given, fill the whole surface. */
++    if (!rect)
++    {
++        tmp.x = tmp.y = 0;
++        tmp.w = surface->w;
++        tmp.h = surface->h;
++        rect = &tmp;
++    }
++
++    /* Clip the rectangle to the clip rectangle (and, as a consequence, to
++       the surface area) so the custom blend fill methods never access
++       pixels outside of the surface. */
++    {
++        SDL_Rect *clip = &surface->clip_rect;
++        int x = rect->x;
++        int y = rect->y;
++        int w = rect->w;
++        int h = rect->h;
++        int right, bottom;
++
++        if (x < clip->x)
++        {
++            w -= clip->x - x;
++            x = clip->x;
++        }
++        if (y < clip->y)
++        {
++            h -= clip->y - y;
++            y = clip->y;
++        }
++        right = x + w;
++        if (right > clip->x + clip->w)
++        {
++            right = clip->x + clip->w;
++        }
++        bottom = y + h;
++        if (bottom > clip->y + clip->h)
++        {
++            bottom = clip->y + clip->h;
++        }
++        w = right - x;
++        h = bottom - y;
++        if (w <= 0 || h <= 0)
++        {
++            w = 0;
++            h = 0;
++        }
++        rect->x = x;
++        rect->y = y;
++        rect->w = w;
++        rect->h = h;
++    }
++
++    /* Nothing left to fill after clipping. */
++    if (rect->w <= 0 || rect->h <= 0)
++        return 0;
+ 
+     /* Lock the surface, if needed */
+     if (SDL_MUSTLOCK (surface))

@@ -1,0 +1,23 @@
+diff --git a/scipy/signal/sigtoolsmodule.c b/scipy/signal/sigtoolsmodule.c
+index e39e0c1..ad5b372 100644
+--- a/scipy/signal/sigtoolsmodule.c
++++ b/scipy/signal/sigtoolsmodule.c
+@@ -900,12 +900,14 @@ PyObject *PyArray_OrderFilterND(PyObject *op1, PyObject *op2, int order) {
+                                                  typenum);
+ 	if (ret == NULL) goto fail;
+ 	
+-	compare_func = compare_functions[PyArray_TYPE(ap1)];
+-	if (compare_func == NULL) {
+-	    PyErr_SetString(PyExc_ValueError, 
+-                            "order_filterND not available for this type");
++	typenum = PyArray_TYPE(ap1);
++	if (typenum < 0 || typenum >= MAXTYPES ||
++	    compare_functions[typenum] == NULL) {
++	    PyErr_SetString(PyExc_ValueError,
++	                    "order_filterND not available for this type");
+ 		goto fail;
+ 	}
++	compare_func = compare_functions[typenum];
+ 
+ 	is1 = PyArray_ITEMSIZE(ap1);
+ 	

@@ -1,0 +1,9 @@
+{
+  "instance_id": "bcdev__jpy-54",
+  "repo": "bcdev/jpy",
+  "fix_commit": "58f81d92b6fdf4bf2623b88a1414ba64bfc18788",
+  "base_commit": "7e58cea7c2551d0b590eff3959341ee823ec43c1",
+  "fix_commit_url": "https://github.com/bcdev/jpy/commit/58f81d92b6fdf4bf2623b88a1414ba64bfc18788",
+  "gold_patch": "cases/bcdev__jpy-54/gold.patch",
+  "gold_patch_sha256": "40518d981655a6a42c38f55d5160a203ce3178192cff31a4d7bb37931d7a175b"
+}

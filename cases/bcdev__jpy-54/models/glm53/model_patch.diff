@@ -1,0 +1,131 @@
+diff --git a/CHANGES.txt b/CHANGES.txt
+index 5e744ce..3dd489d 100644
+--- a/CHANGES.txt
++++ b/CHANGES.txt
+@@ -6,6 +6,7 @@ jpy Changelog
+ Version 0.8 (SNAPSHOT)
+ ======================
+ 
++* Fixed a problem where static Java method calls were not always resolved correctly (issue #54)
+ * Fixed a problem where Python extensions loaded from Java couldn't see Python symbols (Linux) (issue #38)
+ * It is now possible to use jpy Java API to work with multiple Python installations (issue #35).
+   A tool called 'jpyutil.py' can be used to write configuration files that determine the required shared libraries
+diff --git a/src/main/c/jpy_jmethod.c b/src/main/c/jpy_jmethod.c
+index b7cbf03..efa17a2 100644
+--- a/src/main/c/jpy_jmethod.c
++++ b/src/main/c/jpy_jmethod.c
+@@ -73,12 +73,41 @@ void JMethod_Del(JPy_JMethod* method)
+     JMethod_dealloc(method);
+ }
+ 
++/**
++ * Determines whether the given Python argument can be used as the receiver object ('self') of a
++ * non-static Java method which has been looked up on the given Java class (the lookup class).
++ *
++ * In Java, a method which is called on a class (and not on an object) is always a static method call.
++ * Therefore the first Python argument is only treated as the receiver object of a non-static Java
++ * method, if it is actually an instance of the Java class on which the method has been looked up.
++ * Otherwise the first Python argument is a regular method argument and the method call is considered
++ * to be a call of a static method on the Java class (see issue #54).
++ */
++jboolean JMethod_IsValidReceiver(JNIEnv* jenv, PyObject* pyArg, JPy_JType* lookupClass)
++{
++    JPy_JObj* receiver;
++
++    if (!JObj_Check(pyArg)) {
++        return JNI_FALSE;
++    }
++
++    if (lookupClass == NULL || lookupClass->classRef == NULL) {
++        // We cannot (or need not) check the receiver's Java type, so we accept it
++        return JNI_TRUE;
++    }
++
++    receiver = (JPy_JObj*) pyArg;
++    return (*jenv)->IsInstanceOf(jenv, receiver->objectRef, lookupClass->classRef);
++}
++
+ /**
+  * Matches the give Python argument tuple against the Java method's formal parameters.
+  * Returns the sum of the i-th argument against the i-th Java parameter.
+  * The maximum match value returned is 100 * method->paramCount.
++ * The 'lookupClass' is the Java class on which the method has been looked up. It is used to
++ * decide whether the first Python argument is the receiver object of a non-static Java method.
+  */
+-int JMethod_MatchPyArgs(JNIEnv* jenv, JPy_JMethod* method, int argCount, PyObject* pyArgs)
++int JMethod_MatchPyArgs(JNIEnv* jenv, JPy_JMethod* method, int argCount, PyObject* pyArgs, JPy_JType* lookupClass)
+ {
+     JPy_ParamDescriptor* paramDescriptor;
+     PyObject* pyArg;
+@@ -108,6 +137,15 @@ int JMethod_MatchPyArgs(JNIEnv* jenv, JPy_JMethod* method, int argCount, PyObjec
+             JPy_DIAG_PRINT(JPy_DIAG_F_METH, "JMethod_MatchPyArgs: self argument is not a Java object (matchValue=0)\n");
+             return 0;
+         }
++        // In Java, a method which is called on a class (and not on an object) is always a static method
++        // call. Hence the first Python argument is only a receiver object, if it is an instance of the
++        // Java class on which the method has been looked up (see issue #54).
++        if (!JMethod_IsValidReceiver(jenv, self, lookupClass)) {
++            JPy_DIAG_PRINT(JPy_DIAG_F_METH,
++                           "JMethod_MatchPyArgs: self argument is not an instance of the method's lookup class '%s' (matchValue=0)\n",
++                           lookupClass != NULL ? lookupClass->javaName : "?");
++            return 0;
++        }
+         i0 = 1;
+     }
+ 
+@@ -589,7 +627,12 @@ typedef struct JPy_MethodFindResult
+ }
+ JPy_MethodFindResult;
+ 
+-JPy_JMethod* JOverloadedMethod_FindMethod0(JNIEnv* jenv, JPy_JOverloadedMethod* overloadedMethod, PyObject* pyArgs, JPy_MethodFindResult* result)
++/**
++ * Finds the best matching method overload in the given overloaded method.
++ * The 'lookupClass' is the Java class on which the method has been looked up. It is used to
++ * decide whether the first Python argument is the receiver object of a non-static Java method.
++ */
++JPy_JMethod* JOverloadedMethod_FindMethod0(JNIEnv* jenv, JPy_JOverloadedMethod* overloadedMethod, PyObject* pyArgs, JPy_JType* lookupClass, JPy_MethodFindResult* result)
+ {
+     int overloadCount;
+     int argCount;
+@@ -620,7 +663,7 @@ JPy_JMethod* JOverloadedMethod_FindMethod0(JNIEnv* jenv, JPy_JOverloadedMethod*
+ 
+     for (i = 0; i < overloadCount; i++) {
+         currMethod = (JPy_JMethod*) PyList_GetItem(overloadedMethod->methodList, i);
+-        matchValue = JMethod_MatchPyArgs(jenv, currMethod, argCount, pyArgs);
++        matchValue = JMethod_MatchPyArgs(jenv, currMethod, argCount, pyArgs, lookupClass);
+ 
+         JPy_DIAG_PRINT(JPy_DIAG_F_METH, "JOverloadedMethod_FindMethod0: methodList[%d]: paramCount=%d, matchValue=%d\n", i,
+                                   currMethod->paramCount, matchValue);
+@@ -658,24 +701,30 @@ JPy_JMethod* JOverloadedMethod_FindMethod(JNIEnv* jenv, JPy_JOverloadedMethod* o
+     JPy_MethodFindResult result;
+     JPy_MethodFindResult bestResult;
+     JPy_JType* superClass;
++    JPy_JType* lookupClass;
+     PyObject* superOM;
+ 
+     if ((JPy_DiagFlags & JPy_DIAG_F_METH) != 0) {
+         int i, argCount = PyTuple_Size(pyArgs);
+-        printf("JOverloadedMethod_FindMethod: argCount=%d, visitSuperClass=%d\n", argCount, visitSuperClass);
++        printf("JOverloadedMethod_FindMethod: argCount=%d, visitSuperClass=%d, lookupClass=%s\n",
++               argCount, visitSuperClass, overloadedMethod->declaringClass->javaName);
+         for (i = 0; i < argCount; i++) {
+             PyObject* pyArg = PyTuple_GetItem(pyArgs, i);
+             printf("\tPy_TYPE(pyArgs[%d])->tp_name = %s\n", i, Py_TYPE(pyArg)->tp_name);
+         }
+     }
+ 
++    // The class on which the method has been looked up. A method which is called on a Java class
++    // (and not on a Java object) is always a static method call (see issue #54).
++    lookupClass = overloadedMethod->declaringClass;
++
+     bestResult.method = NULL;
+     bestResult.matchValue = 0;
+     bestResult.matchCount = 0;
+ 
+     currentOM = overloadedMethod;
+     while (1) {
+-        if (JOverloadedMethod_FindMethod0(jenv, currentOM, pyArgs, &result) < 0) {
++        if (JOverloadedMethod_FindMethod0(jenv, currentOM, pyArgs, lookupClass, &result) < 0) {
+             // oops, error
+             return NULL;
+         }

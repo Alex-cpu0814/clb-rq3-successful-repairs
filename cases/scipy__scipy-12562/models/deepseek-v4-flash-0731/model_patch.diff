@@ -1,0 +1,42 @@
+diff --git a/scipy/interpolate/_fitpack_impl.py b/scipy/interpolate/_fitpack_impl.py
+index 6fb4acd..df65ac1 100644
+--- a/scipy/interpolate/_fitpack_impl.py
++++ b/scipy/interpolate/_fitpack_impl.py
+@@ -213,6 +213,7 @@ def splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None, t=None,
+         Numerical Analysis, Oxford University Press, 1993.
+ 
+     """
++    global _parcur_cache
+     if task <= 0:
+         _parcur_cache = {'t': array([], float), 'wrk': array([], float),
+                          'iwrk': array([], dfitpack_int), 'u': array([], float),
+@@ -437,6 +438,7 @@ def splrep(x, y, w=None, xb=None, xe=None, k=3, task=0, s=None, t=None,
+     >>> plt.show()
+ 
+     """
++    global _curfit_cache
+     if task <= 0:
+         _curfit_cache = {}
+     x, y = map(atleast_1d, [x, y])
+diff --git a/scipy/interpolate/src/_fitpackmodule.c b/scipy/interpolate/src/_fitpackmodule.c
+index 52cd383..c88bb53 100644
+--- a/scipy/interpolate/src/_fitpackmodule.c
++++ b/scipy/interpolate/src/_fitpackmodule.c
+@@ -499,7 +499,7 @@ fitpack_parcur(PyObject *dummy, PyObject *args)
+     if (ap_t == NULL || ap_c == NULL) {
+         goto fail;
+     }
+-    if (iopt == 0|| n > no) {
++    if (iopt != 1 || n > no) {
+         Py_XDECREF(ap_wrk);
+         ap_wrk = NULL;
+         Py_XDECREF(ap_iwrk);
+@@ -624,7 +624,7 @@ fitpack_curfit(PyObject *dummy, PyObject *args)
+     if (ap_c == NULL) {
+         goto fail;
+     }
+-    if (iopt == 0 || n > no) {
++    if (iopt != 1 || n > no) {
+         Py_XDECREF(ap_wrk);
+         Py_XDECREF(ap_iwrk);
+         dims[0] = n;

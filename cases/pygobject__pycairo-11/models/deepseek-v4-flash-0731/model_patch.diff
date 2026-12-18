@@ -1,0 +1,32 @@
+diff --git a/cairo/context.c b/cairo/context.c
+index 5f41605..d42d57d 100644
+--- a/cairo/context.c
++++ b/cairo/context.c
+@@ -85,7 +85,8 @@ pycairo_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+   if (!PyArg_ParseTuple(args, "O!:Context.__new__",
+ 			&PycairoSurface_Type, &s))
+     return NULL;
+-  return PycairoContext_FromContext (cairo_create (s->surface), type, NULL);
++  return PycairoContext_FromContext (cairo_create (s->surface), type,
++				   (PyObject *)s);
+ }
+ 
+ static PyObject *
+@@ -372,7 +373,7 @@ pycairo_get_group_target (PycairoContext *o) {
+   cairo_surface_t *surface = cairo_get_group_target (o->ctx);
+   if (surface != NULL)
+     return PycairoSurface_FromSurface (cairo_surface_reference (surface),
+-				       NULL);
++				       o->base);
+   Py_RETURN_NONE;
+ }
+ 
+@@ -424,7 +425,7 @@ static PyObject *
+ pycairo_get_target (PycairoContext *o) {
+   return PycairoSurface_FromSurface (
+ 	       cairo_surface_reference (cairo_get_target (o->ctx)),
+-	       NULL);
++	       o->base);
+ }
+ 
+ static PyObject *

@@ -1,0 +1,14 @@
+diff --git a/src/jep/pyembed.c b/src/jep/pyembed.c
+index 71c1195..d65a27e 100644
+--- a/src/jep/pyembed.c
++++ b/src/jep/pyembed.c
+@@ -320,7 +320,8 @@ void pyembed_thread_close(intptr_t _jepThread) {
+         return;
+     }
+     
+-    env = jepThread->env;
++    /* JNIEnv is local to the thread performing the cleanup. */
++    env = pyembed_get_env();
+     if(!env) {
+         printf("WARNING: thread_close, invalid env pointer.\n");
+         return;

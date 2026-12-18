@@ -1,0 +1,112 @@
+diff --git a/numpy/core/src/multiarray/methods.c b/numpy/core/src/multiarray/methods.c
+index 8a659fa..75562b1 100644
+--- a/numpy/core/src/multiarray/methods.c
++++ b/numpy/core/src/multiarray/methods.c
+@@ -106,6 +106,7 @@ array_take(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ {
+     int dimension = NPY_MAXDIMS;
+     PyObject *indices;
++    PyObject *ret;
+     PyArrayObject *out = NULL;
+     NPY_CLIPMODE mode = NPY_RAISE;
+     static char *kwlist[] = {"indices", "axis", "out", "mode", NULL};
+@@ -117,8 +118,8 @@ array_take(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_ClipmodeConverter, &mode))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)
+-                PyArray_TakeFrom(self, indices, dimension, out, mode));
++    ret = PyArray_TakeFrom(self, indices, dimension, out, mode);
++    return out == NULL ? PyArray_Return((PyArrayObject *)ret) : ret;
+ }
+ 
+ static PyObject *
+@@ -266,6 +267,7 @@ static PyObject *
+ array_argmax(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ {
+     int axis = NPY_MAXDIMS;
++    PyObject *ret;
+     PyArrayObject *out = NULL;
+     static char *kwlist[] = {"axis", "out", NULL};
+ 
+@@ -274,13 +276,15 @@ array_argmax(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_ArgMax(self, axis, out));
++    ret = PyArray_ArgMax(self, axis, out);
++    return out == NULL ? PyArray_Return((PyArrayObject *)ret) : ret;
+ }
+ 
+ static PyObject *
+ array_argmin(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ {
+     int axis = NPY_MAXDIMS;
++    PyObject *ret;
+     PyArrayObject *out = NULL;
+     static char *kwlist[] = {"axis", "out", NULL};
+ 
+@@ -289,7 +293,8 @@ array_argmin(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out))
+         return NULL;
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_ArgMin(self, axis, out));
++    ret = PyArray_ArgMin(self, axis, out);
++    return out == NULL ? PyArray_Return((PyArrayObject *)ret) : ret;
+ }
+ 
+ static PyObject *
+@@ -1170,6 +1175,7 @@ array_choose(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ {
+     static char *keywords[] = {"out", "mode", NULL};
+     PyObject *choices;
++    PyObject *ret;
+     PyArrayObject *out = NULL;
+     NPY_CLIPMODE clipmode = NPY_RAISE;
+     Py_ssize_t n = PyTuple_Size(args);
+@@ -1189,7 +1195,8 @@ array_choose(PyArrayObject *self, PyObject *args, PyObject *kwds)
+         return NULL;
+     }
+ 
+-    return PyArray_Return((PyArrayObject *)PyArray_Choose(self, choices, out, clipmode));
++    ret = PyArray_Choose(self, choices, out, clipmode);
++    return out == NULL ? PyArray_Return((PyArrayObject *)ret) : ret;
+ }
+ 
+ static PyObject *
+@@ -2311,6 +2318,7 @@ array_trace(PyArrayObject *self, PyObject *args, PyObject *kwds)
+     int axis1 = 0, axis2 = 1, offset = 0;
+     PyArray_Descr *dtype = NULL;
+     PyArrayObject *out = NULL;
++    PyObject *ret;
+     int rtype;
+     static char *kwlist[] = {"offset", "axis1", "axis2", "dtype", "out", NULL};
+ 
+@@ -2326,7 +2334,8 @@ array_trace(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ 
+     rtype = _CHKTYPENUM(dtype);
+     Py_XDECREF(dtype);
+-    return PyArray_Return((PyArrayObject *)PyArray_Trace(self, offset, axis1, axis2, rtype, out));
++    ret = PyArray_Trace(self, offset, axis1, axis2, rtype, out);
++    return out == NULL ? PyArray_Return((PyArrayObject *)ret) : ret;
+ }
+ 
+ #undef _CHKTYPENUM
+@@ -2403,6 +2412,7 @@ static PyObject *
+ array_round(PyArrayObject *self, PyObject *args, PyObject *kwds)
+ {
+     int decimals = 0;
++    PyObject *ret;
+     PyArrayObject *out = NULL;
+     static char *kwlist[] = {"decimals", "out", NULL};
+ 
+@@ -2411,7 +2421,8 @@ array_round(PyArrayObject *self, PyObject *args, PyObject *kwds)
+                                      PyArray_OutputConverter, &out)) {
+         return NULL;
+     }
+-    return PyArray_Return((PyArrayObject *)PyArray_Round(self, decimals, out));
++    ret = PyArray_Round(self, decimals, out);
++    return out == NULL ? PyArray_Return((PyArrayObject *)ret) : ret;
+ }
+ 
+ 

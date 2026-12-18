@@ -1,0 +1,82 @@
+diff --git a/src/jep/Jep.java b/src/jep/Jep.java
+index 3bd72f8..5192171 100644
+--- a/src/jep/Jep.java
++++ b/src/jep/Jep.java
+@@ -1079,6 +1079,13 @@ public final class Jep implements Closeable {
+      * Shuts down the Python sub-interpreter. Make sure you call this to prevent
+      * memory leaks.
+      * 
++     * <p>
++     * Unlike the other methods of this class, close() may be called from a
++     * thread other than the one that created this Jep instance. The JNIEnv
++     * used to release the global references is the one belonging to the thread
++     * calling close(), which is required since the JNIEnv of the thread that
++     * created this instance is only valid on that thread.
++     * </p>
+      */
+     @Override
+     public synchronized void close() {
+@@ -1086,8 +1093,10 @@ public final class Jep implements Closeable {
+             return;
+ 
+         /*
+-         * close() seems to get away with not checking isValidThread() since it
+-         * does very little JNI interaction, mostly just cpython code
++         * close() gets away with not checking isValidThread() since it does
++         * very little JNI interaction, mostly just cpython code. The JNI
++         * interaction it does perform uses the env of the calling thread, see
++         * pyembed_thread_close().
+          */
+ 
+         // close all the PyObjects we created
+diff --git a/src/jep/jep.c b/src/jep/jep.c
+index 2480444..24aa1ee 100644
+--- a/src/jep/jep.c
++++ b/src/jep/jep.c
+@@ -226,7 +226,7 @@ JNIEXPORT void JNICALL Java_jep_Jep_setClassLoader
+  */
+ JNIEXPORT void JNICALL Java_jep_Jep_close
+ (JNIEnv *env, jobject obj, jlong tstate) {
+-    pyembed_thread_close((intptr_t) tstate);
++    pyembed_thread_close(env, (intptr_t) tstate);
+ }
+ 
+ 
+diff --git a/src/jep/pyembed.c b/src/jep/pyembed.c
+index 71c1195..4106427 100644
+--- a/src/jep/pyembed.c
++++ b/src/jep/pyembed.c
+@@ -309,18 +309,16 @@ intptr_t pyembed_thread_init(JNIEnv *env, jobject cl, jobject caller) {
+ }
+ 
+ 
+-void pyembed_thread_close(intptr_t _jepThread) {
++void pyembed_thread_close(JNIEnv *env, intptr_t _jepThread) {
+     JepThread     *jepThread;
+     PyObject      *tdict, *key;
+-    JNIEnv        *env;
+ 
+     jepThread = (JepThread *) _jepThread;
+     if(!jepThread) {
+         printf("WARNING: thread_close, invalid JepThread pointer.\n");
+         return;
+     }
+-    
+-    env = jepThread->env;
++
+     if(!env) {
+         printf("WARNING: thread_close, invalid env pointer.\n");
+         return;
+diff --git a/src/jep/pyembed.h b/src/jep/pyembed.h
+index f70d53a..bab4030 100644
+--- a/src/jep/pyembed.h
++++ b/src/jep/pyembed.h
+@@ -67,7 +67,7 @@ void pyembed_startup(void);
+ void pyembed_shutdown(void);
+ 
+ intptr_t pyembed_thread_init(JNIEnv*, jobject, jobject);
+-void pyembed_thread_close(intptr_t);
++void pyembed_thread_close(JNIEnv*, intptr_t);
+ 
+ void pyembed_close(void);
+ void pyembed_run(JNIEnv*, intptr_t, char*);

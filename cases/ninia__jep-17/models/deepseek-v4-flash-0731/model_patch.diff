@@ -1,0 +1,74 @@
+diff --git a/src/jep/pyembed.c b/src/jep/pyembed.c
+index fd7cdfe..15b2c76 100644
+--- a/src/jep/pyembed.c
++++ b/src/jep/pyembed.c
+@@ -284,6 +284,7 @@ intptr_t pyembed_thread_init(JNIEnv *env, jobject cl, jobject caller) {
+     jepThread->classloader = (*env)->NewGlobalRef(env, cl);
+     jepThread->caller      = (*env)->NewGlobalRef(env, caller);
+     jepThread->printStack  = 0;
++    jepThread->classnamePyJMethodsDict = NULL;
+ 
+     if((tdict = PyThreadState_GetDict()) != NULL) {
+         PyObject *key, *t;
+@@ -350,6 +351,10 @@ void pyembed_thread_close(intptr_t _jepThread) {
+     if(jepThread->caller) {
+         (*env)->DeleteGlobalRef(env, jepThread->caller);
+     }
++    if(jepThread->classnamePyJMethodsDict) {
++        Py_DECREF(jepThread->classnamePyJMethodsDict);
++        jepThread->classnamePyJMethodsDict = NULL;
++    }
+     
+     Py_EndInterpreter(jepThread->tstate);
+     
+diff --git a/src/jep/pyembed.h b/src/jep/pyembed.h
+index e559f8a..870ad02 100644
+--- a/src/jep/pyembed.h
++++ b/src/jep/pyembed.h
+@@ -57,6 +57,7 @@ struct __JepThread {
+     jobject        classloader;
+     jobject        caller;      /* Jep instance that called us. */
+     int            printStack;
++    PyObject      *classnamePyJMethodsDict; /* cache of pyjmethods keyed by class name */
+ };
+ typedef struct __JepThread JepThread;
+ 
+diff --git a/src/jep/pyjobject.c b/src/jep/pyjobject.c
+index e4f3f9f..ba0fa6d 100755
+--- a/src/jep/pyjobject.c
++++ b/src/jep/pyjobject.c
+@@ -80,7 +80,6 @@ static jmethodID objectHashCode  = 0;
+ static jmethodID classGetMethods = 0;
+ static jmethodID classGetFields  = 0;
+ static jmethodID classGetName    = 0;
+-static PyObject *classnamePyJMethodsDict = NULL;
+ 
+ 
+ /*
+@@ -252,6 +251,7 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+     PyObject         *pyAttrName  = NULL;
+ 
+     PyObject    *cachedMethodList = NULL;
++    PyObject    *classnamePyJMethodsDict = NULL;
+ 
+     (*env)->PushLocalFrame(env, 20);
+     // ------------------------------ call Class.getMethods()
+@@ -325,8 +325,16 @@ static int pyjobject_init(JNIEnv *env, PyJobject_Object *pyjob) {
+      * synchronized and multiple threads will not alter the dictionary at the
+      * same time.
+      */
+-    if(classnamePyJMethodsDict == NULL) {
+-        classnamePyJMethodsDict = PyDict_New();
++    {
++        JepThread *jepThread = pyembed_get_jepthread();
++        if(!jepThread) {
++            PyErr_SetString(PyExc_RuntimeError, "Invalid JepThread pointer.");
++            goto EXIT_ERROR;
++        }
++        if(jepThread->classnamePyJMethodsDict == NULL) {
++            jepThread->classnamePyJMethodsDict = PyDict_New();
++        }
++        classnamePyJMethodsDict = jepThread->classnamePyJMethodsDict;
+     }
+ 
+     cachedMethodList = PyDict_GetItem(classnamePyJMethodsDict, pyClassName);

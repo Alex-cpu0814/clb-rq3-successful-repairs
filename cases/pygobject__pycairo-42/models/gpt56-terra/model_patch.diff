@@ -1,0 +1,76 @@
+diff --git a/cairo/surface.c b/cairo/surface.c
+index bf86774..62461e3 100644
+--- a/cairo/surface.c
++++ b/cairo/surface.c
+@@ -765,22 +765,10 @@ image_surface_format_stride_for_width (PyObject *self, PyObject *args) {
+ static PyObject *
+ image_surface_get_data (PycairoImageSurface *o) {
+ #if PY_MAJOR_VERSION >= 3
+-  Py_buffer view;
+-  cairo_surface_t *surface;
+-  int height, stride;
+-  unsigned char * buffer;
+-
+-  surface = o->surface;
+-  buffer = cairo_image_surface_get_data (surface);
+-  if (buffer == NULL) {
++  if (cairo_image_surface_get_data (o->surface) == NULL)
+     Py_RETURN_NONE;
+-  }
+-  height = cairo_image_surface_get_height (surface);
+-  stride = cairo_image_surface_get_stride (surface);
+-  if (PyBuffer_FillInfo (&view, (PyObject *)o, buffer, height * stride, 0, 0) < 0)
+-    return NULL;
+ 
+-  return PyMemoryView_FromBuffer (&view);
++  return PyMemoryView_FromObject ((PyObject *)o);
+ #else
+   return PyBuffer_FromReadWriteObject((PyObject *)o, 0, Py_END_OF_BUFFER);
+ #endif
+@@ -806,7 +794,33 @@ image_surface_get_width (PycairoImageSurface *o) {
+   return PYCAIRO_PyLong_FromLong (cairo_image_surface_get_width (o->surface));
+ }
+ 
+-#if PY_MAJOR_VERSION < 3
++#if PY_MAJOR_VERSION >= 3
++
++/* Buffer interface functions, used by ImageSurface.get_data() */
++static int
++image_surface_buffer_getbuffer (PycairoImageSurface *o, Py_buffer *view,
++                                int flags) {
++  cairo_surface_t *surface = o->surface;
++  int height, stride;
++  unsigned char *buffer;
++
++  buffer = cairo_image_surface_get_data (surface);
++  if (buffer == NULL) {
++    PyErr_SetString (PyExc_BufferError, "ImageSurface has no data");
++    return -1;
++  }
++  height = cairo_image_surface_get_height (surface);
++  stride = cairo_image_surface_get_stride (surface);
++  return PyBuffer_FillInfo (view, (PyObject *)o, buffer, height * stride, 0,
++                            flags);
++}
++
++static PyBufferProcs image_surface_as_buffer = {
++  (getbufferproc)image_surface_buffer_getbuffer,
++  NULL,
++};
++
++#else
+ 
+ /* Buffer interface functions, used by ImageSurface.get_data() */
+ static Py_ssize_t
+@@ -918,11 +932,7 @@ PyTypeObject PycairoImageSurface_Type = {
+   0,                                  /* tp_str */
+   0,                                  /* tp_getattro */
+   0,                                  /* tp_setattro */
+-#if PY_MAJOR_VERSION < 3
+   &image_surface_as_buffer,           /* tp_as_buffer */
+-#else
+-  0,                                  /* tp_as_buffer */
+-#endif
+ #if PY_MAJOR_VERSION < 3
+   Py_TPFLAGS_DEFAULT |
+      Py_TPFLAGS_HAVE_GETCHARBUFFER,   /* tp_flags */

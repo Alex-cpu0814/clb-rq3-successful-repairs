@@ -1,0 +1,37 @@
+diff --git a/scipy/signal/splinemodule.c b/scipy/signal/splinemodule.c
+index 58f1aa7..5be077a 100644
+--- a/scipy/signal/splinemodule.c
++++ b/scipy/signal/splinemodule.c
+@@ -216,9 +216,11 @@ static char doc_FIRsepsym2d[] = "out = sepfir2d(input, hrow, hcol)\n"
+ "    input : ndarray\n"
+ "        The input signal.\n"
+ "    hrow : ndarray\n"
+-"        A row direction filter defined by the rank-1 arrays.\n"
++"        A row direction filter defined by the rank-1 arrays. Must be of odd\n"
++"        length.\n"
+ "    hcol : ndarray\n"
+-"        A column direction filter defined by the rank-1 arrays.\n"
++"        A column direction filter defined by the rank-1 arrays. Must be of\n"
++"        odd length.\n"
+ "\n"
+ "    Returns\n"
+ "    -------\n"
+@@ -246,7 +248,17 @@ static PyObject *FIRsepsym2d(PyObject *NPY_UNUSED(dummy), PyObject *args)
+   a_hcol = (PyArrayObject *)PyArray_ContiguousFromObject(hcol, thetype, 1, 1);
+   
+   if ((a_image == NULL) || (a_hrow == NULL) || (a_hcol==NULL)) goto fail;
+-  
++
++  /* The FIR filters are assumed to be symmetric about their middle
++     sample, so both hrow and hcol must have an odd length.  Otherwise
++     the underlying routines would read out of bounds. */
++  if ((PyArray_DIMS(a_hrow)[0] % 2) != 1) {
++      PYERR("hrow must have an odd length (odd number of coefficients).");
++  }
++  if ((PyArray_DIMS(a_hcol)[0] % 2) != 1) {
++      PYERR("hcol must have an odd length (odd number of coefficients).");
++  }
++
+   out = (PyArrayObject *)PyArray_SimpleNew(2, PyArray_DIMS(a_image), thetype);
+   if (out == NULL) goto fail;
+   M = PyArray_DIMS(a_image)[0];

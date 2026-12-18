@@ -1,0 +1,65 @@
+diff --git a/docs/CHANGES.rst b/docs/CHANGES.rst
+index 85c0f01..acce8a2 100644
+--- a/docs/CHANGES.rst
++++ b/docs/CHANGES.rst
+@@ -13,6 +13,11 @@ Version 0.6.0 (unreleased)
+ 
+ - Added several attributes to classes.
+ 
++- ``deepflatten`` now propagates exceptions that occur while checking if an
++  item is an instance of the given ``types`` or ``ignore`` (for example if the
++  class implements a failing ``__subclasshook__``) instead of continuing the
++  iteration in an invalid state.
++
+ 
+ Version 0.5.2 (2017-03-30)
+ ^^^^^^^^^^^^^^^^^^^^^^^^^^
+diff --git a/src/deepflatten.c b/src/deepflatten.c
+index 2caea97..99f226a 100644
+--- a/src/deepflatten.c
++++ b/src/deepflatten.c
+@@ -118,6 +118,7 @@ static PyObject *
+ deepflatten_next(PyIUObject_DeepFlatten *self)
+ {
+     PyObject *activeiterator, *item, *temp;
++    int ok;
+ 
+     if (self->currentdepth < 0) {
+         return NULL;
+@@ -167,13 +168,32 @@ deepflatten_next(PyIUObject_DeepFlatten *self)
+ 
+         /* First check if the item is an instance of the ignored types, if
+            it is, then simply return it. */
+-        } else if (self->ignore && PyObject_IsInstance(item, self->ignore)) {
+-            return item;
++        } else if (self->ignore) {
++            ok = PyObject_IsInstance(item, self->ignore);
++            if (ok == -1) {
++                /* The type check failed, this can happen if "ignore" (or one
++                   of its elements) has a failing "__subclasshook__" or
++                   "__instancecheck__". Propagate the exception and remove the
++                   reference to the item because it isn't returned. */
++                Py_DECREF(item);
++                return NULL;
++            } else if (ok) {
++                return item;
++            }
+ 
+         /* If types is given then check if it's an instance thereof and if
+            so replace activeiterator, otherwise return the item. */
+-        } else if (self->types) {
+-            if (PyObject_IsInstance(item, self->types)) {
++        }
++        if (self->types) {
++            ok = PyObject_IsInstance(item, self->types);
++            if (ok == -1) {
++                /* The type check failed, this can happen if "types" (or one
++                   of its elements) has a failing "__subclasshook__" or
++                   "__instancecheck__". Propagate the exception and remove the
++                   reference to the item because it isn't returned. */
++                Py_DECREF(item);
++                return NULL;
++            } else if (ok) {
+                 /* Check if it's a builtin-string-type and if so set
+                    "isstring". Check for the exact type because sub types might
+                    have custom __iter__ methods, better not to interfere with

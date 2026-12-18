@@ -1,0 +1,9 @@
+{
+  "instance_id": "tskit-dev__tskit-637",
+  "repo": "tskit-dev/tskit",
+  "fix_commit": "568a9a953d549ae9a48f0f6d98435249841b7b5e",
+  "base_commit": "eb8b4aebe42f39f7e536a603e8cd25d9cf104e22",
+  "fix_commit_url": "https://github.com/tskit-dev/tskit/commit/568a9a953d549ae9a48f0f6d98435249841b7b5e",
+  "gold_patch": "cases/tskit-dev__tskit-637/gold.patch",
+  "gold_patch_sha256": "002b7704caaee65a96a4b25e582a889f31f52f11c05d047479e6b964a7ab0a30"
+}

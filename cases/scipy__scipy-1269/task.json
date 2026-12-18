@@ -1,0 +1,9 @@
+{
+  "instance_id": "scipy__scipy-1269",
+  "repo": "scipy/scipy",
+  "fix_commit": "2a2d8be5f52481938c817eb7150fe7152958853d",
+  "base_commit": "bf05e8d3412e2d96ab6735b6935e2a65f2620c30",
+  "fix_commit_url": "https://github.com/scipy/scipy/commit/2a2d8be5f52481938c817eb7150fe7152958853d",
+  "gold_patch": "cases/scipy__scipy-1269/gold.patch",
+  "gold_patch_sha256": "64e67f98b6af8057040d96172b51adae65d5d117af9e5968b703ac6b82102f4d"
+}

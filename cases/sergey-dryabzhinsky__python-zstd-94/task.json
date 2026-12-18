@@ -1,0 +1,9 @@
+{
+  "instance_id": "sergey-dryabzhinsky__python-zstd-94",
+  "repo": "sergey-dryabzhinsky/python-zstd",
+  "fix_commit": "9aca7f27cd8c33d142593ae131c11d90ecb785fd",
+  "base_commit": "a542fd7c8de0c081c0e563940ece5510b71e3c35",
+  "fix_commit_url": "https://github.com/sergey-dryabzhinsky/python-zstd/commit/9aca7f27cd8c33d142593ae131c11d90ecb785fd",
+  "gold_patch": "cases/sergey-dryabzhinsky__python-zstd-94/gold.patch",
+  "gold_patch_sha256": "42efa4cde7c0364929982a7216d7d934d8fc8a0210a729b5c0a9b54cfce8e744"
+}

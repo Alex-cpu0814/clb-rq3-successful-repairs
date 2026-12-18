@@ -1,0 +1,66 @@
+diff --git a/src/surface_fill.c b/src/surface_fill.c
+index b5f5474..f74b370 100644
+--- a/src/surface_fill.c
++++ b/src/surface_fill.c
+@@ -794,6 +794,43 @@ surface_fill_blend_rgba_max (SDL_Surface *surface, SDL_Rect *rect, Uint32 color)
+ }
+ 
+ 
++/* Intersect two rectangles, storing the result in c.
++ * Returns 1 if the rectangles overlap, 0 otherwise.
++ * The result is written even when there is no overlap, matching
++ * SDL_FillRect / SDL_IntersectRect clipping behaviour.
++ */
++static int
++surface_intersect_rect (SDL_Rect *a, SDL_Rect *b, SDL_Rect *c)
++{
++    int Amin, Amax, Bmin, Bmax;
++
++    /* Horizontal intersection */
++    Amin = a->x;
++    Amax = Amin + a->w;
++    Bmin = b->x;
++    Bmax = Bmin + b->w;
++    if (Bmin > Amin)
++        Amin = Bmin;
++    c->x = Amin;
++    if (Bmax < Amax)
++        Amax = Bmax;
++    c->w = Amax - Amin > 0 ? Amax - Amin : 0;
++
++    /* Vertical intersection */
++    Amin = a->y;
++    Amax = Amin + a->h;
++    Bmin = b->y;
++    Bmax = Bmin + b->h;
++    if (Bmin > Amin)
++        Amin = Bmin;
++    c->y = Amin;
++    if (Bmax < Amax)
++        Amax = Bmax;
++    c->h = Amax - Amin > 0 ? Amax - Amin : 0;
++
++    return (c->w && c->h);
++}
++
+ int
+ surface_fill_blend (SDL_Surface *surface, SDL_Rect *rect, Uint32 color,
+                     int blendargs)
+@@ -801,6 +838,17 @@ surface_fill_blend (SDL_Surface *surface, SDL_Rect *rect, Uint32 color,
+     int result = -1;
+     int locked = 0;
+ 
++    /* Clip the fill rectangle to the surface clip area.  The custom
++     * blend fill loops do not bounds-check, so an out-of-range rect
++     * (negative origin, or extending past the surface) can write
++     * outside the pixel buffer and segfault.
++     */
++    if (!surface_intersect_rect (rect, &surface->clip_rect, rect) ||
++        rect->w <= 0 || rect->h <= 0)
++    {
++        return 0;
++    }
++
+     /* Lock the surface, if needed */
+     if (SDL_MUSTLOCK (surface))
+     {

@@ -1,0 +1,33 @@
+{
+  "numpy__numpy-14240": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "numpy/core/tests/test_regression.py::TestRegression::test_lexsort_zerolen_custom_strides",
+          "numpy/core/tests/test_regression.py::TestRegression::test_lexsort_zerolen_custom_strides_2d"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "numpy/core/tests/test_regression.py::TestRegression::test_lexsort",
+          "numpy/core/tests/test_regression.py::TestRegression::test_lexsort_invalid_sequence"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

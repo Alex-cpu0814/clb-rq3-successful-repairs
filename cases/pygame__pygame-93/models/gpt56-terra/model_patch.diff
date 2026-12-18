@@ -1,0 +1,149 @@
+diff --git a/src/surface_fill.c b/src/surface_fill.c
+index b5f5474..5abdc6e 100644
+--- a/src/surface_fill.c
++++ b/src/surface_fill.c
+@@ -21,6 +21,40 @@
+ #include "surface.h"
+ 
+ 
++/* Match SDL_FillRect's clipping behavior for custom blend fills. */
++static int
++surface_fill_blend_clip (SDL_Surface *surface, SDL_Rect *rect)
++{
++    SDL_Rect *clip_rect = &surface->clip_rect;
++    int x = rect->x;
++    int y = rect->y;
++    int w = rect->w;
++    int h = rect->h;
++
++    if (x < clip_rect->x)
++    {
++        w -= clip_rect->x - x;
++        x = clip_rect->x;
++    }
++    if (y < clip_rect->y)
++    {
++        h -= clip_rect->y - y;
++        y = clip_rect->y;
++    }
++    if (x + w > clip_rect->x + clip_rect->w)
++        w = clip_rect->x + clip_rect->w - x;
++    if (y + h > clip_rect->y + clip_rect->h)
++        h = clip_rect->y + clip_rect->h - y;
++
++    rect->x = x;
++    rect->y = y;
++    rect->w = (Uint16) (w > 0 ? w : 0);
++    rect->h = (Uint16) (h > 0 ? h : 0);
++
++    return w > 0 && h > 0;
++}
++
++
+ static int
+ surface_fill_blend_add (SDL_Surface *surface, SDL_Rect *rect, Uint32 color)
+ {
+@@ -800,81 +834,57 @@ surface_fill_blend (SDL_Surface *surface, SDL_Rect *rect, Uint32 color,
+ {
+     int result = -1;
+     int locked = 0;
+-
+-    /* Lock the surface, if needed */
+-    if (SDL_MUSTLOCK (surface))
+-    {
+-        if (SDL_LockSurface (surface) < 0)
+-            return -1;
+-        locked = 1;
+-    }
++    int (*fill) (SDL_Surface *, SDL_Rect *, Uint32) = 0;
+ 
+     switch (blendargs)
+     {
+     case PYGAME_BLEND_ADD:
+-    {
+-        result = surface_fill_blend_add (surface, rect, color);
++        fill = surface_fill_blend_add;
+         break;
+-    }
+     case PYGAME_BLEND_SUB:
+-    {
+-        result = surface_fill_blend_sub (surface, rect, color);
++        fill = surface_fill_blend_sub;
+         break;
+-    }
+     case PYGAME_BLEND_MULT:
+-    {
+-        result =  surface_fill_blend_mult (surface, rect, color);
++        fill = surface_fill_blend_mult;
+         break;
+-    }
+     case PYGAME_BLEND_MIN:
+-    {
+-        result =  surface_fill_blend_min (surface, rect, color);
++        fill = surface_fill_blend_min;
+         break;
+-    }
+     case PYGAME_BLEND_MAX:
+-    {
+-        result =  surface_fill_blend_max (surface, rect, color);
++        fill = surface_fill_blend_max;
+         break;
+-    }
+-
+-
+-
+     case PYGAME_BLEND_RGBA_ADD:
+-    {
+-        result = surface_fill_blend_rgba_add (surface, rect, color);
++        fill = surface_fill_blend_rgba_add;
+         break;
+-    }
+     case PYGAME_BLEND_RGBA_SUB:
+-    {
+-        result = surface_fill_blend_rgba_sub (surface, rect, color);
++        fill = surface_fill_blend_rgba_sub;
+         break;
+-    }
+     case PYGAME_BLEND_RGBA_MULT:
+-    {
+-        result =  surface_fill_blend_rgba_mult (surface, rect, color);
++        fill = surface_fill_blend_rgba_mult;
+         break;
+-    }
+     case PYGAME_BLEND_RGBA_MIN:
+-    {
+-        result =  surface_fill_blend_rgba_min (surface, rect, color);
++        fill = surface_fill_blend_rgba_min;
+         break;
+-    }
+     case PYGAME_BLEND_RGBA_MAX:
+-    {
+-        result =  surface_fill_blend_rgba_max (surface, rect, color);
++        fill = surface_fill_blend_rgba_max;
+         break;
++    default:
++        return -1;
+     }
+ 
++    if (!surface_fill_blend_clip (surface, rect))
++        return 0;
+ 
+-
+-
+-    default:
++    /* Lock the surface, if needed */
++    if (SDL_MUSTLOCK (surface))
+     {
+-        result = -1;
+-        break;
+-    }
++        if (SDL_LockSurface (surface) < 0)
++            return -1;
++        locked = 1;
+     }
+ 
++    result = fill (surface, rect, color);
++
+     if (locked)
+     {
+ 	SDL_UnlockSurface (surface);

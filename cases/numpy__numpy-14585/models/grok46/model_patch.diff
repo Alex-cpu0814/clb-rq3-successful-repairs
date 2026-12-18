@@ -1,0 +1,30 @@
+diff --git a/numpy/core/src/multiarray/compiled_base.c b/numpy/core/src/multiarray/compiled_base.c
+index c380676..dca0ef4 100644
+--- a/numpy/core/src/multiarray/compiled_base.c
++++ b/numpy/core/src/multiarray/compiled_base.c
+@@ -957,6 +957,10 @@ ravel_multi_index_loop(int ravel_ndim, npy_intp *ravel_dims,
+                     }
+                     break;
+                 case NPY_WRAP:
++                    if (NPY_UNLIKELY(m == 0)) {
++                        invalid = 1;
++                        goto end_while;
++                    }
+                     if (j < 0) {
+                         j += m;
+                         if (j < 0) {
+@@ -978,7 +982,13 @@ ravel_multi_index_loop(int ravel_ndim, npy_intp *ravel_dims,
+                         j = 0;
+                     }
+                     else if (j >= m) {
+-                        j = m - 1;
++                        if (NPY_UNLIKELY(m == 0)) {
++                            invalid = 1;
++                            goto end_while;
++                        }
++                        else {
++                            j = m - 1;
++                        }
+                     }
+                     break;
+ 

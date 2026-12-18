@@ -1,0 +1,144 @@
+diff --git a/docs/CHANGES.rst b/docs/CHANGES.rst
+index 25a5fb6..cd0a1ee 100644
+--- a/docs/CHANGES.rst
++++ b/docs/CHANGES.rst
+@@ -7,6 +7,15 @@ Version 0.4.1 (unreleased)
+ 
+ - removed **unused** ``key`` parameter from ``combinations_from_relations``.
+ 
++- using :py:func:`copy.copy` on a :py:func:`~iteration_utilities.deepflatten`
++  instance now raises a ``TypeError`` instead of creating a copy that shares
++  the internal state (which could result in a segfault).
++
++- the ``__setstate__`` method of :py:func:`~iteration_utilities.deepflatten`
++  now validates the ``iteratorlist`` and the ``currentdepth`` and raises a
++  ``TypeError`` or ``ValueError`` if the state is invalid instead of possibly
++  segfaulting when the iterator is advanced.
++
+ - replaced ``Iterable.as_string`` parameter ``seperaror`` (sic!) by
+   ``seperator``.
+ 
+diff --git a/src/deepflatten.c b/src/deepflatten.c
+index 3440fa4..8a169ff 100644
+--- a/src/deepflatten.c
++++ b/src/deepflatten.c
+@@ -119,18 +119,24 @@ deepflatten_next(PyIUObject_DeepFlatten *self)
+ {
+     PyObject *activeiterator, *item, *temp;
+ 
++    /* A negative "currentdepth" means that the iterator is exhausted. */
+     if (self->currentdepth < 0) {
+         return NULL;
+     }
+ 
+-    /* TODO: This is likely a problem when using copy because currentdepth
+-             might be changed by the copy. However deepcopy should work as
+-             as expected.
+-       */
+     activeiterator = PyList_GET_ITEM(self->iteratorlist, self->currentdepth);
+ 
+     while (self->currentdepth >= 0) {
+-        item = (*Py_TYPE(activeiterator)->tp_iternext)(activeiterator);
++        /* The iterator for the current depth was already removed (this can
++           only happen if the state was manipulated, for example with
++           "__setstate__"). In that case simply take up the iterator one
++           level up instead of crashing.
++           */
++        if (activeiterator == Py_None) {
++            item = NULL;
++        } else {
++            item = (*Py_TYPE(activeiterator)->tp_iternext)(activeiterator);
++        }
+ 
+         /* The active iterator finished, remove it from the list and take
+            up the iterator one level up. */
+@@ -284,10 +290,49 @@ deepflatten_setstate(PyIUObject_DeepFlatten *self,
+ {
+     PyObject *iteratorlist;
+     Py_ssize_t currentdepth;
++    Py_ssize_t i;
+     int isstring;
+ 
+-    if (!PyArg_ParseTuple(state, "Oni",
+-                          &iteratorlist, &currentdepth, &isstring)) {
++    if (!PyTuple_Check(state) ||
++            !PyArg_ParseTuple(state, "Oni:__setstate__",
++                              &iteratorlist, &currentdepth, &isstring)) {
++        if (!PyErr_Occurred()) {
++            PyErr_SetString(PyExc_TypeError,
++                            "state must be a tuple consisting of "
++                            "(iteratorlist, currentdepth, isstring).");
++        }
++        return NULL;
++    }
++
++    /* Make sure the "iteratorlist" is a list and only contains iterators
++       (or "None" for the depths which are not currently in use). Otherwise
++       advancing the iterator could crash. */
++    if (!PyList_Check(iteratorlist)) {
++        PyErr_SetString(PyExc_TypeError,
++                        "iteratorlist must be a list of iterators.");
++        return NULL;
++    }
++    for (i = 0 ; i < PyList_GET_SIZE(iteratorlist) ; i++) {
++        PyObject *iterator = PyList_GET_ITEM(iteratorlist, i);
++        if (iterator == Py_None) {
++            continue;
++        }
++        if (Py_TYPE(iterator)->tp_iternext == NULL) {
++            PyErr_SetString(PyExc_TypeError,
++                            "iteratorlist must only contain iterators.");
++            return NULL;
++        }
++    }
++
++    /* Make sure "currentdepth" is a valid index into the "iteratorlist",
++       otherwise advancing the iterator could crash. */
++    if (currentdepth < 0 || currentdepth >= PyList_GET_SIZE(iteratorlist)) {
++        PyErr_Format(PyExc_ValueError,
++                     "currentdepth (%zd) is out of range, it must be "
++                     "smaller than the number of items in iteratorlist "
++                     "(%zd) and not negative.",
++                     currentdepth,
++                     (Py_ssize_t)PyList_GET_SIZE(iteratorlist));
+         return NULL;
+     }
+ 
+@@ -299,6 +344,29 @@ deepflatten_setstate(PyIUObject_DeepFlatten *self,
+     Py_RETURN_NONE;
+ }
+ 
++/******************************************************************************
++ * Copy
++ *****************************************************************************/
++
++static PyObject *
++deepflatten_copy(PyIUObject_DeepFlatten *self)
++{
++    PyErr_SetString(PyExc_TypeError,
++                    "shallow copies of deepflatten instances are not "
++                    "supported because they would share the internal state "
++                    "(use copy.deepcopy or pickle instead).");
++    return NULL;
++}
++
++PyDoc_STRVAR(deepflatten_copy_doc, "Copying a deepflatten instance is not possible.\n\
++--\n\
++\n\
++Shallow copies of a ``deepflatten`` instance would share the internal\n\
++``iteratorlist`` so that advancing one of them would invalidate the state of\n\
++the other one. Therefore this method always raises a ``TypeError``.\n\
++\n\
++Use ``copy.deepcopy`` or ``pickle`` if a copy is needed.");
++
+ /******************************************************************************
+  * Methods
+  *****************************************************************************/
+@@ -306,6 +374,7 @@ deepflatten_setstate(PyIUObject_DeepFlatten *self,
+ static PyMethodDef deepflatten_methods[] = {
+     {"__reduce__", (PyCFunction)deepflatten_reduce, METH_NOARGS, PYIU_reduce_doc},
+     {"__setstate__", (PyCFunction)deepflatten_setstate, METH_O, PYIU_setstate_doc},
++    {"__copy__", (PyCFunction)deepflatten_copy, METH_NOARGS, deepflatten_copy_doc},
+     {NULL, NULL}
+ };
+ 

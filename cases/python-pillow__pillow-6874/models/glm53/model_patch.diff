@@ -1,0 +1,43 @@
+diff --git a/CHANGES.rst b/CHANGES.rst
+index 9a267bc..aa6abf5 100644
+--- a/CHANGES.rst
++++ b/CHANGES.rst
+@@ -5,6 +5,9 @@ Changelog (Pillow)
+ 9.5.0 (unreleased)
+ ------------------
+ 
++- Raise ValueError when negative radius is passed to ImageFilter.BoxBlur() #6887
++  [radarhere]
++
+ - Support arbitrary number of loaded modules on Windows #6761
+   [javidcf, radarhere, nulano]
+ 
+diff --git a/src/PIL/ImageFilter.py b/src/PIL/ImageFilter.py
+index 59e2c18..901aadc 100644
+--- a/src/PIL/ImageFilter.py
++++ b/src/PIL/ImageFilter.py
+@@ -183,6 +183,9 @@ class BoxBlur(MultibandFilter):
+     name = "BoxBlur"
+ 
+     def __init__(self, radius):
++        if radius < 0:
++            msg = "radius must be greater than or equal to zero"
++            raise ValueError(msg)
+         self.radius = radius
+ 
+     def filter(self, image):
+diff --git a/src/libImaging/BoxBlur.c b/src/libImaging/BoxBlur.c
+index 2e45a33..35a08fc 100644
+--- a/src/libImaging/BoxBlur.c
++++ b/src/libImaging/BoxBlur.c
+@@ -238,6 +238,10 @@ ImagingBoxBlur(Imaging imOut, Imaging imIn, float radius, int n) {
+         return ImagingError_ValueError("number of passes must be greater than zero");
+     }
+ 
++    if (radius < 0) {
++        return ImagingError_ValueError("radius must be greater than or equal to zero");
++    }
++
+     if (strcmp(imIn->mode, imOut->mode) || imIn->type != imOut->type ||
+         imIn->bands != imOut->bands || imIn->xsize != imOut->xsize ||
+         imIn->ysize != imOut->ysize) {

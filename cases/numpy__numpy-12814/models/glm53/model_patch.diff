@@ -1,0 +1,30 @@
+diff --git a/numpy/core/src/multiarray/compiled_base.c b/numpy/core/src/multiarray/compiled_base.c
+index 88924a8..18e268e 100644
+--- a/numpy/core/src/multiarray/compiled_base.c
++++ b/numpy/core/src/multiarray/compiled_base.c
+@@ -326,6 +326,12 @@ arr_insert(PyObject *NPY_UNUSED(self), PyObject *args, PyObject *kwdict)
+                             "Cannot insert from an empty array!");
+             goto fail;
+         } else {
++            /*
++             * Nothing was written to ``array``, so there is no need to copy
++             * anything back to the original input, but the WRITEBACKIFCOPY
++             * machinery still has to be released before ``array`` goes away.
++             */
++            PyArray_DiscardWritebackIfCopy(array);
+             Py_XDECREF(values);
+             Py_XDECREF(mask);
+             Py_XDECREF(array);
+@@ -357,6 +363,12 @@ arr_insert(PyObject *NPY_UNUSED(self), PyObject *args, PyObject *kwdict)
+     Py_RETURN_NONE;
+ 
+  fail:
++    /*
++     * Any partially written data is discarded, so the WRITEBACKIFCOPY
++     * scratch buffer is simply thrown away here instead of being copied
++     * back into the (unchanged) input array.
++     */
++    PyArray_DiscardWritebackIfCopy(array);
+     Py_XDECREF(mask);
+     Py_XDECREF(array);
+     Py_XDECREF(values);

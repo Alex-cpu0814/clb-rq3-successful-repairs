@@ -1,0 +1,73 @@
+diff --git a/src/surface_fill.c b/src/surface_fill.c
+index b5f5474..e04de33 100644
+--- a/src/surface_fill.c
++++ b/src/surface_fill.c
+@@ -21,6 +21,55 @@
+ #include "surface.h"
+ 
+ 
++/* Clip a fill rectangle to the clipping rectangle of a surface.
++
++   The fill blends are implemented here, so they have to do their own
++   clipping: SDL only fills the area of a surface that is covered by its
++   clipping rectangle. A rectangle that is not clipped can make a fill
++   write outside of the surface's pixel buffer, corrupting memory.
++   This is the same clipping SDL_FillRect() does.
++   The rectangle is clipped in place. The width and height of an SDL_Rect
++   are unsigned, so the arithmetic is done with signed values to keep a
++   negative width or height from wrapping around to a huge value.
++   Returns 1 if the clipped rectangle still covers part of the surface,
++   0 otherwise.
++*/
++static int
++_clip_fill_rect (SDL_Surface *surface, SDL_Rect *rect)
++{
++    SDL_Rect *clip = &surface->clip_rect;
++    int x = rect->x;
++    int y = rect->y;
++    int w = rect->w;
++    int h = rect->h;
++
++    /* clip the left and top edges */
++    if (x < clip->x)
++    {
++        w -= clip->x - x;
++        x = clip->x;
++    }
++    if (y < clip->y)
++    {
++        h -= clip->y - y;
++        y = clip->y;
++    }
++
++    /* clip the right and bottom edges */
++    if (x + w > clip->x + clip->w)
++        w = clip->x + clip->w - x;
++    if (y + h > clip->y + clip->h)
++        h = clip->y + clip->h - y;
++
++    /* a rectangle that is completely clipped out is reported as empty */
++    rect->x = x;
++    rect->y = y;
++    rect->w = w > 0 ? w : 0;
++    rect->h = h > 0 ? h : 0;
++
++    return (w > 0 && h > 0);
++}
++
+ static int
+ surface_fill_blend_add (SDL_Surface *surface, SDL_Rect *rect, Uint32 color)
+ {
+@@ -801,6 +850,12 @@ surface_fill_blend (SDL_Surface *surface, SDL_Rect *rect, Uint32 color,
+     int result = -1;
+     int locked = 0;
+ 
++    /* Make sure the fill rectangle is completely within the clipping
++       rectangle of the surface. Otherwise the custom fill methods
++       would write outside of the surface's pixel buffer. */
++    if (!_clip_fill_rect (surface, rect))
++        return 0;
++
+     /* Lock the surface, if needed */
+     if (SDL_MUSTLOCK (surface))
+     {

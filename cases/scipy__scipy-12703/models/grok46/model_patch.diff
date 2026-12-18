@@ -1,0 +1,45 @@
+diff --git a/scipy/signal/splinemodule.c b/scipy/signal/splinemodule.c
+index 58f1aa7..fbc81d5 100644
+--- a/scipy/signal/splinemodule.c
++++ b/scipy/signal/splinemodule.c
+@@ -216,9 +216,11 @@ static char doc_FIRsepsym2d[] = "out = sepfir2d(input, hrow, hcol)\n"
+ "    input : ndarray\n"
+ "        The input signal.\n"
+ "    hrow : ndarray\n"
+-"        A row direction filter defined by the rank-1 arrays.\n"
++"        A 1-D sequence defining a length-N1 filter.\n"
++"        It should be odd-length.\n"
+ "    hcol : ndarray\n"
+-"        A column direction filter defined by the rank-1 arrays.\n"
++"        A 1-D sequence defining a length-N2 filter.\n"
++"        It should be odd-length.\n"
+ "\n"
+ "    Returns\n"
+ "    -------\n"
+@@ -228,6 +230,12 @@ static char doc_FIRsepsym2d[] = "out = sepfir2d(input, hrow, hcol)\n"
+ "    Examples\n"
+ "    --------\n"
+ "    Examples are given :ref:`in the tutorial <tutorial-signal-bsplines>`.\n"
++"\n"
++"    Notes\n"
++"    -----\n"
++"    The length of `hrow` and `hcol` must be odd.  Equivalently,\n"
++"    `hrow` and `hcol` must have an even number of zeros on either side\n"
++"    of a center coefficient.\n"
+ "\n";
+  
+ static PyObject *FIRsepsym2d(PyObject *NPY_UNUSED(dummy), PyObject *args)
+@@ -246,7 +254,12 @@ static PyObject *FIRsepsym2d(PyObject *NPY_UNUSED(dummy), PyObject *args)
+   a_hcol = (PyArrayObject *)PyArray_ContiguousFromObject(hcol, thetype, 1, 1);
+   
+   if ((a_image == NULL) || (a_hrow == NULL) || (a_hcol==NULL)) goto fail;
+-  
++
++  if ((PyArray_DIMS(a_hrow)[0] % 2 != 1) ||
++      (PyArray_DIMS(a_hcol)[0] % 2 != 1)) {
++    PYERR("hrow and hcol must be odd length");
++  }
++
+   out = (PyArrayObject *)PyArray_SimpleNew(2, PyArray_DIMS(a_image), thetype);
+   if (out == NULL) goto fail;
+   M = PyArray_DIMS(a_image)[0];

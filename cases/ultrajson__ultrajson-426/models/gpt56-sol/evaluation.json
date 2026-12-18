@@ -1,0 +1,33 @@
+{
+  "ultrajson__ultrajson-426": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "tests/test_ujson.py::test_encode_indent"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "tests/test_ujson.py::test_encode_dict_conversion",
+          "tests/test_ujson.py::test_encode_list_conversion",
+          "tests/test_ujson.py::test_decode_from_unicode"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

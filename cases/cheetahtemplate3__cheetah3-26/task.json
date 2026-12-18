@@ -1,0 +1,9 @@
+{
+  "instance_id": "cheetahtemplate3__cheetah3-26",
+  "repo": "CheetahTemplate3/cheetah3",
+  "fix_commit": "31574d601ed6b675eb2fe8dc82659864bd3ace14",
+  "base_commit": "c86628cad04edc5167f9a9c8999abc62c6558e7b",
+  "fix_commit_url": "https://github.com/CheetahTemplate3/cheetah3/commit/31574d601ed6b675eb2fe8dc82659864bd3ace14",
+  "gold_patch": "cases/cheetahtemplate3__cheetah3-26/gold.patch",
+  "gold_patch_sha256": "de18858faf3fb73c571a4969d314a3c2f98575848267f4e667a2cfe0a872290d"
+}

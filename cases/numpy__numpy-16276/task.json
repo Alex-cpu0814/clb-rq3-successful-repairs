@@ -1,0 +1,9 @@
+{
+  "instance_id": "numpy__numpy-16276",
+  "repo": "numpy/numpy",
+  "fix_commit": "8cb86fd7b454b40c7b822146d5e26c55fdc183ec",
+  "base_commit": "5e8ad11b75245caf2d158eacf369b011ef262795",
+  "fix_commit_url": "https://github.com/numpy/numpy/commit/8cb86fd7b454b40c7b822146d5e26c55fdc183ec",
+  "gold_patch": "cases/numpy__numpy-16276/gold.patch",
+  "gold_patch_sha256": "28c31de0b2cd140c28e2dca4a83f972656acbef66f39ee39b668c79f5163c6f1"
+}

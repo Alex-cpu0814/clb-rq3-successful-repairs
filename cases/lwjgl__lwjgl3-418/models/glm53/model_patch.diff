@@ -1,0 +1,72 @@
+diff --git a/modules/lwjgl/openvr/src/generated/java/org/lwjgl/openvr/VRCompositor.java b/modules/lwjgl/openvr/src/generated/java/org/lwjgl/openvr/VRCompositor.java
+index 3f74600..29532bb 100644
+--- a/modules/lwjgl/openvr/src/generated/java/org/lwjgl/openvr/VRCompositor.java
++++ b/modules/lwjgl/openvr/src/generated/java/org/lwjgl/openvr/VRCompositor.java
+@@ -69,10 +69,12 @@ public class VRCompositor {
+      * Scene applications should call this function to get poses to render with (and optionally poses predicted an additional frame out to use for gameplay).
+      * This function will block until "running start" milliseconds before the start of the frame, and should be called at the last moment before needing to
+      * start rendering.
++     * 
++     * <p>It is okay to pass {@code NULL} for {@code pGamePoseArray} if poses for gameplay are not required.</p>
+      */
+     @NativeType("EVRCompositorError")
+-    public static int VRCompositor_WaitGetPoses(@NativeType("TrackedDevicePose_t *") TrackedDevicePose.Buffer pRenderPoseArray, @NativeType("TrackedDevicePose_t *") TrackedDevicePose.Buffer pGamePoseArray) {
+-        return nVRCompositor_WaitGetPoses(pRenderPoseArray.address(), pRenderPoseArray.remaining(), pGamePoseArray.address(), pGamePoseArray.remaining());
++    public static int VRCompositor_WaitGetPoses(@NativeType("TrackedDevicePose_t *") TrackedDevicePose.Buffer pRenderPoseArray, @Nullable @NativeType("TrackedDevicePose_t *") TrackedDevicePose.Buffer pGamePoseArray) {
++        return nVRCompositor_WaitGetPoses(pRenderPoseArray.address(), pRenderPoseArray.remaining(), memAddressSafe(pGamePoseArray), remainingSafe(pGamePoseArray));
+     }
+ 
+     // --- [ VRCompositor_GetLastPoses ] ---
+@@ -86,10 +88,14 @@ public class VRCompositor {
+         return callPPI(__functionAddress, pRenderPoseArray, unRenderPoseArrayCount, pGamePoseArray, unGamePoseArrayCount);
+     }
+ 
+-    /** Get the last set of poses returned by {@link #VRCompositor_WaitGetPoses WaitGetPoses}. */
++    /**
++     * Get the last set of poses returned by {@link #VRCompositor_WaitGetPoses WaitGetPoses}.
++     * 
++     * <p>It is okay to pass {@code NULL} for {@code pGamePoseArray} if only the render poses are required.</p>
++     */
+     @NativeType("EVRCompositorError")
+-    public static int VRCompositor_GetLastPoses(@NativeType("TrackedDevicePose_t *") TrackedDevicePose.Buffer pRenderPoseArray, @NativeType("TrackedDevicePose_t *") TrackedDevicePose.Buffer pGamePoseArray) {
+-        return nVRCompositor_GetLastPoses(pRenderPoseArray.address(), pRenderPoseArray.remaining(), pGamePoseArray.address(), pGamePoseArray.remaining());
++    public static int VRCompositor_GetLastPoses(@NativeType("TrackedDevicePose_t *") TrackedDevicePose.Buffer pRenderPoseArray, @Nullable @NativeType("TrackedDevicePose_t *") TrackedDevicePose.Buffer pGamePoseArray) {
++        return nVRCompositor_GetLastPoses(pRenderPoseArray.address(), pRenderPoseArray.remaining(), memAddressSafe(pGamePoseArray), remainingSafe(pGamePoseArray));
+     }
+ 
+     // --- [ VRCompositor_GetLastPoseForTrackedDeviceIndex ] ---
+diff --git a/modules/lwjgl/openvr/src/templates/kotlin/openvr/templates/VRCompositor.kt b/modules/lwjgl/openvr/src/templates/kotlin/openvr/templates/VRCompositor.kt
+index c03915b..84317ca 100644
+--- a/modules/lwjgl/openvr/src/templates/kotlin/openvr/templates/VRCompositor.kt
++++ b/modules/lwjgl/openvr/src/templates/kotlin/openvr/templates/VRCompositor.kt
+@@ -48,21 +48,27 @@ typedef struct HmdColor_t
+         Scene applications should call this function to get poses to render with (and optionally poses predicted an additional frame out to use for gameplay).
+         This function will block until "running start" milliseconds before the start of the frame, and should be called at the last moment before needing to
+         start rendering.
++
++        It is okay to pass #NULL for {@code pGamePoseArray} if poses for gameplay are not required.
+         """,
+ 
+         TrackedDevicePose_t.p.OUT("pRenderPoseArray", ""),
+         AutoSize("pRenderPoseArray")..uint32_t.IN("unRenderPoseArrayCount", ""),
+-        TrackedDevicePose_t.p.OUT("pGamePoseArray", ""),
++        nullable..TrackedDevicePose_t.p.OUT("pGamePoseArray", ""),
+         AutoSize("pGamePoseArray")..uint32_t.IN("unGamePoseArrayCount", "")
+     )
+ 
+     EVRCompositorError(
+         "GetLastPoses",
+-        "Get the last set of poses returned by #WaitGetPoses().",
++        """
++        Get the last set of poses returned by #WaitGetPoses().
++
++        It is okay to pass #NULL for {@code pGamePoseArray} if only the render poses are required.
++        """,
+ 
+         TrackedDevicePose_t.p.OUT("pRenderPoseArray", ""),
+         AutoSize("pRenderPoseArray")..uint32_t.IN("unRenderPoseArrayCount", ""),
+-        TrackedDevicePose_t.p.OUT("pGamePoseArray", ""),
++        nullable..TrackedDevicePose_t.p.OUT("pGamePoseArray", ""),
+         AutoSize("pGamePoseArray")..uint32_t.IN("unGamePoseArrayCount", "")
+     )
+ 

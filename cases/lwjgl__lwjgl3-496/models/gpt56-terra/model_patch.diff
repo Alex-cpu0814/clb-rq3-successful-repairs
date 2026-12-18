@@ -1,0 +1,91 @@
+diff --git a/modules/lwjgl/llvm/src/generated/c/org_lwjgl_llvm_ClangIndex.c b/modules/lwjgl/llvm/src/generated/c/org_lwjgl_llvm_ClangIndex.c
+index 983e908..45d6f77 100644
+--- a/modules/lwjgl/llvm/src/generated/c/org_lwjgl_llvm_ClangIndex.c
++++ b/modules/lwjgl/llvm/src/generated/c/org_lwjgl_llvm_ClangIndex.c
+@@ -6,6 +6,8 @@
+ #include "common_tools.h"
+ #include "clang-c/Index.h"
+ 
++typedef intptr_t (*clang_getCStringPROC) (CXString);
++typedef void (*clang_disposeStringPROC) (CXString);
+ typedef CXString (*clang_getFileNamePROC) (intptr_t);
+ typedef CXString (*clang_File_tryGetRealPathNamePROC) (intptr_t);
+ typedef CXSourceLocation (*clang_getNullLocationPROC) (void);
+@@ -100,6 +102,22 @@ typedef CXSourceLocation (*clang_indexLoc_getCXSourceLocationPROC) (CXIdxLoc);
+ 
+ EXTERN_C_ENTER
+ 
++JNIEXPORT jlong JNICALL Java_org_lwjgl_llvm_ClangIndex_nclang_1getCString(JNIEnv *__env, jclass clazz, jlong stringAddress, jlong __functionAddress) {
++    clang_getCStringPROC clang_getCString = (clang_getCStringPROC)(intptr_t)__functionAddress;
++    CXString *string = (CXString *)(intptr_t)stringAddress;
++// CXString must be passed by value.
++    UNUSED_PARAMS(__env, clazz)
++    return (jlong)clang_getCString(*string);
++}
++
++JNIEXPORT void JNICALL Java_org_lwjgl_llvm_ClangIndex_nclang_1disposeString(JNIEnv *__env, jclass clazz, jlong stringAddress, jlong __functionAddress) {
++    clang_disposeStringPROC clang_disposeString = (clang_disposeStringPROC)(intptr_t)__functionAddress;
++    CXString *string = (CXString *)(intptr_t)stringAddress;
++// CXString must be passed by value.
++    UNUSED_PARAMS(__env, clazz)
++    clang_disposeString(*string);
++}
++
+ JNIEXPORT void JNICALL Java_org_lwjgl_llvm_ClangIndex_nclang_1getFileName(JNIEnv *__env, jclass clazz, jlong SFileAddress, jlong __functionAddress, jlong __result) {
+     clang_getFileNamePROC clang_getFileName = (clang_getFileNamePROC)(intptr_t)__functionAddress;
+     intptr_t SFile = (intptr_t)SFileAddress;
+diff --git a/modules/lwjgl/llvm/src/generated/java/org/lwjgl/llvm/ClangIndex.java b/modules/lwjgl/llvm/src/generated/java/org/lwjgl/llvm/ClangIndex.java
+index c74987f..4cc695d 100644
+--- a/modules/lwjgl/llvm/src/generated/java/org/lwjgl/llvm/ClangIndex.java
++++ b/modules/lwjgl/llvm/src/generated/java/org/lwjgl/llvm/ClangIndex.java
+@@ -2645,10 +2645,13 @@ public class ClangIndex {
+ 
+     // --- [ clang_getCString ] ---
+ 
++    /** Unsafe version of: {@link #clang_getCString getCString} */
++    public static native long nclang_getCString(long string, long __functionAddress);
++
+     /** Unsafe version of: {@link #clang_getCString getCString} */
+     public static long nclang_getCString(long string) {
+         long __functionAddress = Functions.getCString;
+-        return invokePP(string, __functionAddress);
++        return nclang_getCString(string, __functionAddress);
+     }
+ 
+     /** Retrieve the character data associated with the given string. */
+@@ -2661,10 +2664,13 @@ public class ClangIndex {
+ 
+     // --- [ clang_disposeString ] ---
+ 
++    /** Unsafe version of: {@link #clang_disposeString disposeString} */
++    public static native void nclang_disposeString(long string, long __functionAddress);
++
+     /** Unsafe version of: {@link #clang_disposeString disposeString} */
+     public static void nclang_disposeString(long string) {
+         long __functionAddress = Functions.disposeString;
+-        invokePV(string, __functionAddress);
++        nclang_disposeString(string, __functionAddress);
+     }
+ 
+     /** Free the given string. */
+diff --git a/modules/lwjgl/llvm/src/templates/kotlin/llvm/templates/ClangIndex.kt b/modules/lwjgl/llvm/src/templates/kotlin/llvm/templates/ClangIndex.kt
+index 10cea6c..7800426 100644
+--- a/modules/lwjgl/llvm/src/templates/kotlin/llvm/templates/ClangIndex.kt
++++ b/modules/lwjgl/llvm/src/templates/kotlin/llvm/templates/ClangIndex.kt
+@@ -1640,14 +1640,14 @@ val ClangIndex = "ClangIndex".nativeClass(
+         )
+     )
+ 
+-    charUTF8.const.p(
++    Code(nativeBeforeCall = "// CXString must be passed by value.")..charUTF8.const.p(
+         "getCString",
+         "Retrieve the character data associated with the given string.",
+ 
+         CXString("string", "")
+     )
+ 
+-    void(
++    Code(nativeBeforeCall = "// CXString must be passed by value.")..void(
+         "disposeString",
+         "Free the given string.",
+ 

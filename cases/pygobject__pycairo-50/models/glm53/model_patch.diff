@@ -1,0 +1,48 @@
+diff --git a/NEWS b/NEWS
+index b77707a..1c35e6e 100644
+--- a/NEWS
++++ b/NEWS
+@@ -18,6 +18,11 @@ New Features:
+   * Add :class:`TextClusterFlags` and :class:`SurfaceObserverMode`
+   * Add :meth:`Gradient.get_color_stops_rgba`
+ 
++Fixes:
++  * Raise :exc:`cairo.Error` in :meth:`Surface.set_device_scale` in case the
++    resulting scale would be non-invertible. cairo 1.14 aborts the process in
++    that case.
++
+ 
+ .. _v1.13.3:
+ 
+diff --git a/cairo/surface.c b/cairo/surface.c
+index f8fbf11..bc8075e 100644
+--- a/cairo/surface.c
++++ b/cairo/surface.c
+@@ -328,7 +328,15 @@ surface_set_device_scale (PycairoSurface *o, PyObject *args) {
+ 			 &x_scale, &y_scale))
+     return NULL;
+ 
++  /* cairo >= 1.14 aborts on a non-invertible device scale, so check
++   * the matrix ourselves and raise an exception instead. */
++  if (x_scale == 0.0 || y_scale == 0.0) {
++    Pycairo_Set_Error (CAIRO_STATUS_INVALID_MATRIX);
++    return NULL;
++  }
++
+   cairo_surface_set_device_scale (o->surface, x_scale, y_scale);
++  RETURN_NULL_IF_CAIRO_SURFACE_ERROR (o->surface);
+   Py_RETURN_NONE;
+ 
+ }
+diff --git a/docs/reference/surfaces.rst b/docs/reference/surfaces.rst
+index 81ecc60..9d500c6 100644
+--- a/docs/reference/surfaces.rst
++++ b/docs/reference/surfaces.rst
+@@ -355,6 +355,7 @@ class Surface()
+ 
+       :param float x_scale: a scale factor in the X direction
+       :param float y_scale: a scale factor in the Y direction
++      :raises: :exc:`cairo.Error` if *x_scale* or *y_scale* is zero
+ 
+       Sets a scale that is multiplied to the device coordinates determined by
+       the CTM when drawing to surface . One common use for this is to render

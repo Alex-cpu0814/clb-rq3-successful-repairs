@@ -1,0 +1,92 @@
+diff --git a/cairo/context.c b/cairo/context.c
+index 5f41605..ec8615d 100644
+--- a/cairo/context.c
++++ b/cairo/context.c
+@@ -85,7 +85,7 @@ pycairo_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+   if (!PyArg_ParseTuple(args, "O!:Context.__new__",
+ 			&PycairoSurface_Type, &s))
+     return NULL;
+-  return PycairoContext_FromContext (cairo_create (s->surface), type, NULL);
++  return PycairoContext_FromContext (cairo_create (s->surface), type, (PyObject *)s);
+ }
+ 
+ static PyObject *
+diff --git a/cairo/surface.c b/cairo/surface.c
+index 30c68a5..9e2cf07 100644
+--- a/cairo/surface.c
++++ b/cairo/surface.c
+@@ -38,6 +38,21 @@
+ 
+ /* Class Surface ---------------------------------------------------------- */
+ 
++/* Destroy callback used with cairo_*_set_user_data() to keep a Python
++ * object alive for as long as the cairo object holds it.
++ */
++static void
++_decref_destroy_func (void *user_data) {
++  PyGILState_STATE gstate = PyGILState_Ensure();
++  Py_DECREF ((PyObject *)user_data);
++  PyGILState_Release(gstate);
++}
++
++/* User-data key used to keep the "base" object (file, buffer, ...) alive
++ * for the lifetime of the cairo_surface_t, not just the Python wrapper.
++ */
++static cairo_user_data_key_t _surface_base_object_key;
++
+ /* PycairoSurface_FromSurface
+  * Create a new
+  *   PycairoImageSurface,
+@@ -55,6 +70,10 @@
+  *   cairo_surface_t has an error status.
+  * base - the base object used to create the surface, or NULL.
+  *   It is referenced to keep it alive while the cairo_surface_t is being used.
++ *   The reference is stored both on the Python wrapper and (via
++ *   cairo_surface_set_user_data) on the cairo_surface_t itself, so the
++ *   object stays alive even if the Python wrapper is destroyed while other
++ *   cairo objects (e.g. contexts) still hold the surface.
+  * Return value: New reference or NULL on failure
+  */
+ PyObject *
+@@ -117,6 +136,30 @@ PycairoSurface_FromSurface (cairo_surface_t *surface, PyObject *base) {
+     type = &PycairoSurface_Type;
+     break;
+   }
++  /* If no base was provided, reuse one already attached to the cairo
++   * surface (e.g. Context.get_target() wrapping an existing surface).
++   */
++  if (base == NULL)
++    base = cairo_surface_get_user_data (surface, &_surface_base_object_key);
++
++  /* Keep the base object alive for as long as cairo uses the surface,
++   * even if the Python wrapper is destroyed (e.g. del surface while a
++   * Context still holds a cairo reference to it).
++   */
++  if (base != NULL &&
++      cairo_surface_get_user_data (surface, &_surface_base_object_key) == NULL) {
++    cairo_status_t status;
++    Py_INCREF (base);
++    status = cairo_surface_set_user_data (
++      surface, &_surface_base_object_key, base, _decref_destroy_func);
++    if (status != CAIRO_STATUS_SUCCESS) {
++      Py_DECREF (base);
++      cairo_surface_destroy (surface);
++      Pycairo_Check_Status (status);
++      return NULL;
++    }
++  }
++
+   o = type->tp_alloc (type, 0);
+   if (o == NULL) {
+     cairo_surface_destroy (surface);
+@@ -193,6 +236,10 @@ surface_create_similar (PycairoSurface *o, PyObject *args) {
+ static PyObject *
+ surface_finish (PycairoSurface *o) {
+   cairo_surface_finish (o->surface);
++  /* cairo is done with the surface, so drop the extra references that
++   * kept the base object (file, buffer, ...) alive.
++   */
++  cairo_surface_set_user_data (o->surface, &_surface_base_object_key, NULL, NULL);
+   Py_CLEAR(o->base);
+   RETURN_NULL_IF_CAIRO_SURFACE_ERROR(o->surface);
+   Py_RETURN_NONE;

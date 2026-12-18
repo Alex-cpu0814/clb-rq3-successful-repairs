@@ -1,0 +1,33 @@
+{
+  "lwjgl__lwjgl3-87": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "org.lwjgl.system.DebugAllocatorTest::testFreeNull",
+          "org.lwjgl.system.DebugAllocatorTest::testAlignedFreeNull"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "org.lwjgl.system.MemoryUtilTest::testAddress",
+          "org.lwjgl.system.APIBufferTest::testAlignment"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

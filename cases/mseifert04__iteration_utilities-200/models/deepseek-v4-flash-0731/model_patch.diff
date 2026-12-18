@@ -1,0 +1,191 @@
+diff --git a/src/allisinstance.c b/src/allisinstance.c
+index 512157f..b7355b2 100644
+--- a/src/allisinstance.c
++++ b/src/allisinstance.c
+@@ -12,7 +12,6 @@ PyIU_AllIsinstance(PyObject *m,
+     PyObject *types;
+ 
+     PyObject *iterator;
+-    PyObject *(*iternext)(PyObject *);
+ 
+     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "OO:all_isinstance", kwlist,
+                                      &iterable, &types)) {
+@@ -24,11 +23,9 @@ PyIU_AllIsinstance(PyObject *m,
+         return NULL;
+     }
+ 
+-    iternext = *Py_TYPE(iterator)->tp_iternext;
+-
+     for (;;) {
+         int ok;
+-        PyObject *item = iternext(iterator);
++        PyObject *item = (*Py_TYPE(iterator)->tp_iternext)(iterator);
+         if (item == NULL) {
+             break;
+         }
+diff --git a/src/anyisinstance.c b/src/anyisinstance.c
+index f1728d1..f3dad8b 100644
+--- a/src/anyisinstance.c
++++ b/src/anyisinstance.c
+@@ -12,7 +12,6 @@ PyIU_AnyIsinstance(PyObject *m,
+     PyObject *types;
+ 
+     PyObject *iterator;
+-    PyObject *(*iternext)(PyObject *);
+ 
+     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "OO:any_isinstance", kwlist,
+                                      &iterable, &types)) {
+@@ -24,11 +23,9 @@ PyIU_AnyIsinstance(PyObject *m,
+         return NULL;
+     }
+ 
+-    iternext = *Py_TYPE(iterator)->tp_iternext;
+-
+     for (;;) {
+         int ok;
+-        PyObject *item = iternext(iterator);
++        PyObject *item = (*Py_TYPE(iterator)->tp_iternext)(iterator);
+         if (item == NULL) {
+             break;
+         }
+diff --git a/src/groupedby.c b/src/groupedby.c
+index 27acafe..b964435 100644
+--- a/src/groupedby.c
++++ b/src/groupedby.c
+@@ -18,7 +18,6 @@ PyIU_Groupby(PyObject *m,
+     PyObject *resdict = NULL;
+     PyObject *funcargs1 = NULL;
+     PyObject *funcargs2 = NULL;
+-    PyObject *(*iternext)(PyObject *);
+ 
+     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "OO|OOO:groupedby", kwlist,
+                                      &iterable, &keyfunc, &valfunc, &reducefunc,
+@@ -41,8 +40,6 @@ PyIU_Groupby(PyObject *m,
+         goto Fail;
+     }
+ 
+-    iternext = *Py_TYPE(iterator)->tp_iternext;
+-
+     resdict = PyDict_New();
+     if (resdict == NULL) {
+         goto Fail;
+@@ -69,7 +66,7 @@ PyIU_Groupby(PyObject *m,
+         Py_hash_t hash;
+ #endif
+ 
+-        item = iternext(iterator);
++        item = (*Py_TYPE(iterator)->tp_iternext)(iterator);
+ 
+         if (item == NULL) {
+             break;
+diff --git a/src/grouper.c b/src/grouper.c
+index 838ee17..d2d2b1a 100644
+--- a/src/grouper.c
++++ b/src/grouper.c
+@@ -122,8 +122,6 @@ static PyObject *
+ grouper_next(PyIUObject_Grouper *self)
+ {
+     PyObject *result = self->result;
+-    PyObject *(*iternext)(PyObject *);
+-
+     PyObject *newresult, *lastresult, *item, *olditem;
+     Py_ssize_t idx1, idx2;
+     int recycle;
+@@ -134,8 +132,6 @@ grouper_next(PyIUObject_Grouper *self)
+         self->result = result;
+     }
+ 
+-    iternext = *Py_TYPE(self->iterator)->tp_iternext;
+-
+     /* Recycle old result if the instance is the only one holding a reference,
+        otherwise create a new tuple.
+        */
+@@ -151,13 +147,14 @@ grouper_next(PyIUObject_Grouper *self)
+ 
+     /* Take the next self->times elements from the iterator.  */
+     for (idx1=0 ; idx1<self->times ; idx1++) {
+-        item = iternext(self->iterator);
++        item = (*Py_TYPE(self->iterator)->tp_iternext)(self->iterator);
+ 
+         if (item == NULL) {
+             if (PyErr_Occurred()) {
+                 if (PyErr_ExceptionMatches(PyExc_StopIteration)) {
+                     PyErr_Clear();
+                 } else {
++                    Py_DECREF(newresult);
+                     return NULL;
+                 }
+             }
+diff --git a/src/nth.c b/src/nth.c
+index 482d08d..5f95c32 100644
+--- a/src/nth.c
++++ b/src/nth.c
+@@ -96,7 +96,6 @@ nth_call(PyIUObject_Nth *self,
+     static char *kwlist[] = {"iterable", "default", "pred", "truthy",
+                              "retpred", "retidx", NULL};
+ 
+-    PyObject *(*iternext)(PyObject *);
+     PyObject *iterable, *iterator, *item;
+     PyObject *defaultitem=NULL, *func=NULL, *last=NULL, *val=NULL;
+     int ok=0, truthy=1, retpred=0, retidx=0;
+@@ -124,13 +123,11 @@ nth_call(PyIUObject_Nth *self,
+     if (iterator == NULL) {
+         return NULL;
+     }
+-    iternext = *Py_TYPE(iterator)->tp_iternext;
+-
+     /* The loop variable "idx" is only incremented if a suitable item was
+        found.
+        */
+     for (idx=0 ; idx<=self->index || self->index < 0; ) {
+-        item = iternext(iterator);
++        item = (*Py_TYPE(iterator)->tp_iternext)(iterator);
+ 
+         /* If the iterator terminates also terminate the loop and remove the
+            last found item (except one looks for the last one
+diff --git a/src/partition.c b/src/partition.c
+index a59fd1a..864f024 100644
+--- a/src/partition.c
++++ b/src/partition.c
+@@ -15,7 +15,6 @@ PyIU_Partition(PyObject *m,
+     PyObject *result2 = NULL;
+     PyObject *funcargs = NULL;
+     PyObject *result = NULL;
+-    PyObject *(*iternext)(PyObject *);
+ 
+     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|O:partition", kwlist,
+                                      &iterable, &func)) {
+@@ -26,7 +25,6 @@ PyIU_Partition(PyObject *m,
+     if (iterator == NULL) {
+         goto Fail;
+     }
+-    iternext = *Py_TYPE(iterator)->tp_iternext;
+ 
+     result1 = PyList_New(0);
+     if (result1 == NULL) {
+@@ -53,7 +51,7 @@ PyIU_Partition(PyObject *m,
+         PyObject *temp;
+         int ok;
+ 
+-        item = iternext(iterator);
++        item = (*Py_TYPE(iterator)->tp_iternext)(iterator);
+         if (item == NULL) {
+             break;
+         }
+diff --git a/src/starfilter.c b/src/starfilter.c
+index 64cdfd6..b39d586 100644
+--- a/src/starfilter.c
++++ b/src/starfilter.c
+@@ -98,11 +98,9 @@ static PyObject *
+ starfilter_next(PyIUObject_Starfilter *self)
+ {
+     PyObject *item, *val, *newargs;
+-    PyObject *(*iternext)(PyObject *);
+     int ok;
+ 
+-    iternext = *Py_TYPE(self->iterator)->tp_iternext;
+-    while ( (item = iternext(self->iterator)) ) {
++    while ( (item = (*Py_TYPE(self->iterator)->tp_iternext)(self->iterator)) ) {
+         if (!PyTuple_CheckExact(item)) {
+             newargs = PySequence_Tuple(item);
+             if (newargs == NULL) {

@@ -1,0 +1,72 @@
+diff --git a/src/_itemidxkey.c b/src/_itemidxkey.c
+index 581c6bc..4bcd12a 100644
+--- a/src/_itemidxkey.c
++++ b/src/_itemidxkey.c
+@@ -128,13 +128,27 @@ itemidxkey_traverse(PyIUObject_ItemIdxKey *s,
+ static PyObject *
+ itemidxkey_repr(PyIUObject_ItemIdxKey *s)
+ {
++    int recursive;
++    PyObject *result;
++
++    recursive = Py_ReprEnter((PyObject *)s);
++    if (recursive != 0) {
++        if (recursive < 0) {
++            return NULL;
++        }
++        return PyUnicode_FromString("ItemIdxKey(...)");
++    }
++
+     if (s->key == NULL) {
+-        return PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd)",
+-                                    s->item, s->idx);
++        result = PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd)",
++                                      s->item, s->idx);
+     } else {
+-        return PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd, key=%R)",
+-                                    s->item, s->idx, s->key);
++        result = PyUnicode_FromFormat("ItemIdxKey(item=%R, idx=%zd, key=%R)",
++                                      s->item, s->idx, s->key);
+     }
++
++    Py_ReprLeave((PyObject *)s);
++    return result;
+ }
+ 
+ /******************************************************************************
+diff --git a/src/_seen.c b/src/_seen.c
+index 9f386af..24639c8 100644
+--- a/src/_seen.c
++++ b/src/_seen.c
+@@ -151,13 +151,27 @@ seen_traverse(PyIUObject_Seen *self,
+ static PyObject *
+ seen_repr(PyIUObject_Seen *self)
+ {
++    int recursive;
++    PyObject *result;
++
++    recursive = Py_ReprEnter((PyObject *)self);
++    if (recursive != 0) {
++        if (recursive < 0) {
++            return NULL;
++        }
++        return PyUnicode_FromString("Seen(...)");
++    }
++
+     if (self->seenlist != NULL && PyList_Size(self->seenlist) > 0) {
+-        return PyUnicode_FromFormat("Seen(%R, seenlist=%R)",
+-                                    self->seenset, self->seenlist);
++        result = PyUnicode_FromFormat("Seen(%R, seenlist=%R)",
++                                      self->seenset, self->seenlist);
+     } else {
+-        return PyUnicode_FromFormat("Seen(%R)",
+-                                    self->seenset);
++        result = PyUnicode_FromFormat("Seen(%R)",
++                                      self->seenset);
+     }
++
++    Py_ReprLeave((PyObject *)self);
++    return result;
+ }
+ 
+ /******************************************************************************

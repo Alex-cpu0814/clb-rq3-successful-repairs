@@ -1,0 +1,32 @@
+{
+  "scipy__scipy-12703": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "scipy/signal/tests/test_bsplines.py::test_sepfir2d_invalid_filter"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "scipy/signal/tests/test_bsplines.py::TestBSplines::test_spline_filter",
+          "scipy/signal/tests/test_bsplines.py::TestBSplines::test_bspline"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

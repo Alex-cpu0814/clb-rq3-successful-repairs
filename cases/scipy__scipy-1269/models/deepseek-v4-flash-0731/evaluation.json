@@ -1,0 +1,32 @@
+{
+  "scipy__scipy-1269": {
+    "patch_is_None": false,
+    "patch_exists": true,
+    "patch_successfully_applied": true,
+    "resolved": true,
+    "infra_failure": false,
+    "tests_status": {
+      "FAIL_TO_PASS": {
+        "success": [
+          "scipy/ndimage/tests/test_regression.py::test_ticket_742"
+        ],
+        "failure": []
+      },
+      "PASS_TO_PASS": {
+        "success": [
+          "scipy/ndimage/tests/test_regression.py::test_byte_order_median",
+          "scipy/ndimage/tests/test_regression.py::test_zoom_output_shape"
+        ],
+        "failure": []
+      },
+      "FAIL_TO_FAIL": {
+        "success": [],
+        "failure": []
+      },
+      "PASS_TO_FAIL": {
+        "success": [],
+        "failure": []
+      }
+    }
+  }
+}

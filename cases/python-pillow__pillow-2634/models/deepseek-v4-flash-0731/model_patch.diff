@@ -1,0 +1,143 @@
+diff --git a/_imaging.c b/_imaging.c
+index b7726a2..4dab318 100644
+--- a/_imaging.c
++++ b/_imaging.c
+@@ -2197,7 +2197,8 @@ textwidth(ImagingFontObject* self, const unsigned char* text)
+     return xsize;
+ }
+ 
+-void _font_text_asBytes(PyObject* encoded_string, unsigned char** text){
++PyObject*
++_font_text_asBytes(PyObject* encoded_string, unsigned char** text){
+     PyObject* bytes = NULL;
+ 
+     *text = NULL;
+@@ -2206,10 +2207,11 @@ void _font_text_asBytes(PyObject* encoded_string, unsigned char** text){
+         bytes = PyUnicode_AsLatin1String(encoded_string);
+     } else if (PyBytes_Check(encoded_string)) {
+         bytes = encoded_string;
++        Py_INCREF(bytes);
+     }
+     if (bytes) {
+         *text = (unsigned char*)PyBytes_AsString(bytes);
+-        return;
++        return bytes;
+     }
+ 
+ #if PY_VERSION_HEX < 0x03000000
+@@ -2219,6 +2221,7 @@ void _font_text_asBytes(PyObject* encoded_string, unsigned char** text){
+         *text = (unsigned char *)PyString_AsString(encoded_string);
+     }
+ #endif
++    return NULL;
+ }
+ 
+ 
+@@ -2233,6 +2236,7 @@ _font_getmask(ImagingFontObject* self, PyObject* args)
+     Glyph* glyph;
+ 
+     PyObject* encoded_string;
++    PyObject* bytes = NULL;
+ 
+     unsigned char* text;
+     char* mode = "";
+@@ -2241,13 +2245,14 @@ _font_getmask(ImagingFontObject* self, PyObject* args)
+         return NULL;
+     }
+ 
+-    _font_text_asBytes(encoded_string, &text);
++    bytes = _font_text_asBytes(encoded_string, &text);
+     if (!text) {
+         return NULL;
+     }
+ 
+     im = ImagingNew(self->bitmap->mode, textwidth(self, text), self->ysize);
+     if (!im) {
++        Py_XDECREF(bytes);
+         return NULL;
+     }
+ 
+@@ -2273,9 +2278,11 @@ _font_getmask(ImagingFontObject* self, PyObject* args)
+         x = x + glyph->dx;
+         b = b + glyph->dy;
+     }
++    Py_XDECREF(bytes);
+     return PyImagingNew(im);
+ 
+   failed:
++    Py_XDECREF(bytes);
+     ImagingDelete(im);
+     return NULL;
+ }
+@@ -2285,16 +2292,20 @@ _font_getsize(ImagingFontObject* self, PyObject* args)
+ {
+     unsigned char* text;
+     PyObject* encoded_string;
++    PyObject* bytes = NULL;
++    PyObject* result;
+ 
+     if (!PyArg_ParseTuple(args, "O:getsize", &encoded_string))
+         return NULL;
+ 
+-    _font_text_asBytes(encoded_string, &text);
++    bytes = _font_text_asBytes(encoded_string, &text);
+     if (!text) {
+         return NULL;
+     }
+ 
+-    return Py_BuildValue("ii", textwidth(self, text), self->ysize);
++    result = Py_BuildValue("ii", textwidth(self, text), self->ysize);
++    Py_XDECREF(bytes);
++    return result;
+ }
+ 
+ static struct PyMethodDef _font_methods[] = {
+diff --git a/_imagingft.c b/_imagingft.c
+index 2118899..e24c950 100644
+--- a/_imagingft.c
++++ b/_imagingft.c
+@@ -461,8 +461,10 @@ font_getsize(FontObject* self, PyObject* args)
+          *   Yifu Yu<root@jackyyf.com>, 2014-10-15
+          */
+         error = FT_Load_Glyph(face, index, FT_LOAD_DEFAULT|FT_LOAD_NO_BITMAP);
+-        if (error)
++        if (error) {
++            PyMem_Del(glyph_info);
+             return geterror(error);
++        }
+ 
+         if (i == 0 && face->glyph->metrics.horiBearingX < 0) {
+             xoffset = face->glyph->metrics.horiBearingX;
+@@ -509,6 +511,8 @@ font_getsize(FontObject* self, PyObject* args)
+         yoffset = PIXEL(self->face->size->metrics.ascender - yoffset);
+     }
+ 
++    PyMem_Del(glyph_info);
++
+     return Py_BuildValue(
+         "(ii)(ii)",
+         PIXEL(x), PIXEL(y_max - y_min),
+@@ -598,8 +602,10 @@ font_render(FontObject* self, PyObject* args)
+     for (i = 0; i < count; i++) {
+         index = glyph_info[i].index;
+         error = FT_Load_Glyph(self->face, index, load_flags);
+-        if (error)
++        if (error) {
++            PyMem_Del(glyph_info);
+             return geterror(error);
++        }
+ 
+         glyph = self->face->glyph;
+         temp = (glyph->bitmap.rows - glyph->bitmap_top);
+@@ -614,8 +620,10 @@ font_render(FontObject* self, PyObject* args)
+ 
+         index = glyph_info[i].index;
+         error = FT_Load_Glyph(self->face, index, load_flags);
+-        if (error)
++        if (error) {
++            PyMem_Del(glyph_info);
+             return geterror(error);
++        }
+ 
+         if (i == 0 && self->face->glyph->metrics.horiBearingX < 0) {
+             x = -self->face->glyph->metrics.horiBearingX;

@@ -1,0 +1,20 @@
+diff --git a/numpy/core/src/multiarray/compiled_base.c b/numpy/core/src/multiarray/compiled_base.c
+index 88924a8..e4df3ac 100644
+--- a/numpy/core/src/multiarray/compiled_base.c
++++ b/numpy/core/src/multiarray/compiled_base.c
+@@ -328,6 +328,7 @@ arr_insert(PyObject *NPY_UNUSED(self), PyObject *args, PyObject *kwdict)
+         } else {
+             Py_XDECREF(values);
+             Py_XDECREF(mask);
++            PyArray_ResolveWritebackIfCopy(array);
+             Py_XDECREF(array);
+             Py_RETURN_NONE;
+         }
+@@ -357,6 +358,7 @@ arr_insert(PyObject *NPY_UNUSED(self), PyObject *args, PyObject *kwdict)
+     Py_RETURN_NONE;
+ 
+  fail:
++    PyArray_DiscardWritebackIfCopy(array);
+     Py_XDECREF(mask);
+     Py_XDECREF(array);
+     Py_XDECREF(values);

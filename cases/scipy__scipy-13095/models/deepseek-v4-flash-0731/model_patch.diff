@@ -1,0 +1,73 @@
+diff --git a/scipy/ndimage/interpolation.py b/scipy/ndimage/interpolation.py
+index 8f5f1bc..450c6f1 100644
+--- a/scipy/ndimage/interpolation.py
++++ b/scipy/ndimage/interpolation.py
+@@ -679,7 +679,7 @@ def shift(input, shift, output=None, order=3, mode='constant', cval=0.0,
+ 
+ @docfiller
+ def zoom(input, zoom, output=None, order=3, mode='constant', cval=0.0,
+-         prefilter=True):
++         prefilter=True, *, grid_mode=False):
+     """
+     Zoom an array.
+ 
+@@ -698,6 +698,13 @@ def zoom(input, zoom, output=None, order=3, mode='constant', cval=0.0,
+     %(mode_interp_constant)s
+     %(cval)s
+     %(prefilter)s
++    grid_mode : bool, optional
++        If False, the distance from the center of a pixel to the center of
++        an adjacent pixel is considered to be 1 (center mode). If True, the
++        distance between the left edge of a pixel and the right edge of the
++        neighboring pixel is considered to be 1 (grid mode). Default is
++        False.
++        .. versionadded:: 1.6.0
+ 
+     Returns
+     -------
+@@ -747,10 +754,20 @@ def zoom(input, zoom, output=None, order=3, mode='constant', cval=0.0,
+         # import under different name to avoid confusion with zoom parameter
+         from scipy.ndimage.interpolation import zoom as _zoom
+ 
+-        kwargs = dict(order=order, mode=mode, cval=cval, prefilter=prefilter)
++        kwargs = dict(order=order, mode=mode, cval=cval, prefilter=prefilter,
++                      grid_mode=grid_mode)
+         _zoom(input.real, zoom, output=output.real, **kwargs)
+         _zoom(input.imag, zoom, output=output.imag, **kwargs)
+         return output
++    if grid_mode:
++        if mode == 'constant':
++            warnings.warn(
++                "It is recommended to use mode = grid-constant instead of "
++                "constant when grid_mode is True.", UserWarning, stacklevel=2)
++        elif mode == 'wrap':
++            warnings.warn(
++                "It is recommended to use mode = grid-wrap instead of "
++                "wrap when grid_mode is True.", UserWarning, stacklevel=2)
+     if prefilter and order > 1:
+         padded, npad = _prepad_for_spline_filter(input, mode, cval)
+         filtered = spline_filter(padded, order, output=numpy.float64,
+@@ -767,7 +784,22 @@ def zoom(input, zoom, output=None, order=3, mode='constant', cval=0.0,
+                         out=numpy.ones_like(input.shape, dtype=numpy.float64),
+                         where=zoom_div != 0)
+     zoom = numpy.ascontiguousarray(zoom)
+-    _nd_image.zoom_shift(filtered, zoom, None, output, order, mode, cval, npad)
++    if grid_mode:
++        # Use the full grid extent instead of the pixel centers (grid_mode).
++        # The zoom factor is now the ratio of the input and output shapes and
++        # a shift is needed to align the output coordinates with the pixel
++        # edges, matching e.g. skimage.transform.resize or numpy.kron for
++        # integer zoom factors with order=0.
++        zoom = numpy.divide(numpy.array(input.shape), numpy.array(output_shape),
++                            out=numpy.ones_like(input.shape, dtype=numpy.float64),
++                            where=numpy.array(output_shape) != 0)
++        zoom = numpy.ascontiguousarray(zoom)
++        shift = 0.5 * (1 - 1 / zoom)
++        _nd_image.zoom_shift(filtered, zoom, shift, output, order, mode, cval,
++                             npad)
++    else:
++        _nd_image.zoom_shift(filtered, zoom, None, output, order, mode, cval,
++                             npad)
+     return output
+ 
+ 

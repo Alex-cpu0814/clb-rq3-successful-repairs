@@ -1,0 +1,58 @@
+diff --git a/src/main/c/jpy_jmethod.c b/src/main/c/jpy_jmethod.c
+index b7cbf03..b1678a0 100644
+--- a/src/main/c/jpy_jmethod.c
++++ b/src/main/c/jpy_jmethod.c
+@@ -78,7 +78,7 @@ void JMethod_Del(JPy_JMethod* method)
+  * Returns the sum of the i-th argument against the i-th Java parameter.
+  * The maximum match value returned is 100 * method->paramCount.
+  */
+-int JMethod_MatchPyArgs(JNIEnv* jenv, JPy_JMethod* method, int argCount, PyObject* pyArgs)
++int JMethod_MatchPyArgs(JNIEnv* jenv, JPy_JType* type, JPy_JMethod* method, int argCount, PyObject* pyArgs)
+ {
+     JPy_ParamDescriptor* paramDescriptor;
+     PyObject* pyArg;
+@@ -108,6 +108,15 @@ int JMethod_MatchPyArgs(JNIEnv* jenv, JPy_JMethod* method, int argCount, PyObjec
+             JPy_DIAG_PRINT(JPy_DIAG_F_METH, "JMethod_MatchPyArgs: self argument is not a Java object (matchValue=0)\n");
+             return 0;
+         }
++        // Ensure that 'self' is actually an instance of the class the method was accessed from.
++        // This avoids matching instance methods of a super class (e.g. Object.toString()) when
++        // a static method of the current class is called (e.g. Arrays.toString(Object[])).
++        // See https://github.com/bcdev/jpy/issues/54
++        if (type != NULL && type->classRef != NULL
++            && !(*jenv)->IsInstanceOf(jenv, ((JPy_JObj*) self)->objectRef, type->classRef)) {
++            JPy_DIAG_PRINT(JPy_DIAG_F_METH, "JMethod_MatchPyArgs: self argument is not an instance of %s (matchValue=0)\n", type->javaName);
++            return 0;
++        }
+         i0 = 1;
+     }
+ 
+@@ -589,7 +598,7 @@ typedef struct JPy_MethodFindResult
+ }
+ JPy_MethodFindResult;
+ 
+-JPy_JMethod* JOverloadedMethod_FindMethod0(JNIEnv* jenv, JPy_JOverloadedMethod* overloadedMethod, PyObject* pyArgs, JPy_MethodFindResult* result)
++JPy_JMethod* JOverloadedMethod_FindMethod0(JNIEnv* jenv, JPy_JType* callingClass, JPy_JOverloadedMethod* overloadedMethod, PyObject* pyArgs, JPy_MethodFindResult* result)
+ {
+     int overloadCount;
+     int argCount;
+@@ -620,7 +629,7 @@ JPy_JMethod* JOverloadedMethod_FindMethod0(JNIEnv* jenv, JPy_JOverloadedMethod*
+ 
+     for (i = 0; i < overloadCount; i++) {
+         currMethod = (JPy_JMethod*) PyList_GetItem(overloadedMethod->methodList, i);
+-        matchValue = JMethod_MatchPyArgs(jenv, currMethod, argCount, pyArgs);
++        matchValue = JMethod_MatchPyArgs(jenv, callingClass, currMethod, argCount, pyArgs);
+ 
+         JPy_DIAG_PRINT(JPy_DIAG_F_METH, "JOverloadedMethod_FindMethod0: methodList[%d]: paramCount=%d, matchValue=%d\n", i,
+                                   currMethod->paramCount, matchValue);
+@@ -675,7 +684,9 @@ JPy_JMethod* JOverloadedMethod_FindMethod(JNIEnv* jenv, JPy_JOverloadedMethod* o
+ 
+     currentOM = overloadedMethod;
+     while (1) {
+-        if (JOverloadedMethod_FindMethod0(jenv, currentOM, pyArgs, &result) < 0) {
++        // Pass the original declaring class so instance-method matching requires 'self'
++        // to be an instance of the class the method was accessed from, not a super class.
++        if (JOverloadedMethod_FindMethod0(jenv, overloadedMethod->declaringClass, currentOM, pyArgs, &result) < 0) {
+             // oops, error
+             return NULL;
+         }

@@ -1,0 +1,25 @@
+diff --git a/junixsocket-native/src/main/c/receive.c b/junixsocket-native/src/main/c/receive.c
+index 0077dc2..0e4a050 100644
+--- a/junixsocket-native/src/main/c/receive.c
++++ b/junixsocket-native/src/main/c/receive.c
+@@ -200,9 +200,17 @@ JNIEXPORT jint JNICALL Java_org_newsclub_net_unix_NativeUnixSocket_read(
+     int handle = _getFD(env, fd);
+ 
+ #if defined(junixsocket_use_poll_for_read)
+-    int ret = pollWithTimeout(env, fd, handle, 0);
+-    if(ret < 1) {
+-        return -1;
++    {
++        int ret = pollWithTimeout(env, fd, handle, 0);
++        if(ret == 0) {
++            // The socket timed out (see Socket#setSoTimeout).
++            // Java expects a SocketTimeoutException here, not the "end of stream" indicator (-1).
++            _throwException(env, kExceptionSocketTimeoutException, "Read timed out");
++            return -1;
++        } else if(ret < 0) {
++            // an exception has already been thrown
++            return -1;
++        }
+     }
+ #endif
+ 

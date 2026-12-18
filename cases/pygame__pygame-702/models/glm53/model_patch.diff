@@ -1,0 +1,83 @@
+diff --git a/docs/reST/ref/freetype.rst b/docs/reST/ref/freetype.rst
+index 0f6031c..e160593 100644
+--- a/docs/reST/ref/freetype.rst
++++ b/docs/reST/ref/freetype.rst
+@@ -263,7 +263,7 @@ The ``freetype`` module is new in pygame 1.9.2
+    .. method:: get_metrics
+ 
+       | :sl:`Return the glyph metrics for the given text`
+-      | :sg:`get_metrics(text, size=0) -> [(...), ...]`
++      | :sg:`get_metrics(text, style=STYLE_DEFAULT, rotation=0, size=0) -> [(...), ...]`
+ 
+       Returns the glyph metrics for each character in *text*.
+ 
+@@ -279,7 +279,9 @@ The ``freetype`` module is new in pygame 1.9.2
+       float values.
+ 
+       The calculations are done using the font's default size in points.
+-      Optionally you may specify another point size with the *size* argument.
++      Optionally you may specify another point size with the *size* argument,
++      as well as a *style* and a *rotation*. For any optional argument not
++      given, the default values set for the :class:`Font` instance are used.
+ 
+       The metrics are adjusted for the current rotation, strong, and oblique
+       settings.
+diff --git a/src_c/_freetype.c b/src_c/_freetype.c
+index 05e111b..64d4282 100644
+--- a/src_c/_freetype.c
++++ b/src_c/_freetype.c
+@@ -1389,7 +1389,7 @@ static PyObject *
+ _ftfont_getmetrics(pgFontObject *self, PyObject *args, PyObject *kwds)
+ {
+     /* keyword list */
+-    static char *kwlist[] = {"text", "size", 0};
++    static char *kwlist[] = {"text", "style", "rotation", "size", 0};
+ 
+     FontRenderMode render;
+     PyObject *list = 0;
+@@ -1398,10 +1398,14 @@ _ftfont_getmetrics(pgFontObject *self, PyObject *args, PyObject *kwds)
+     PyObject *textobj;
+     PGFT_String *text = 0;
+     Scale_t face_size = FACE_SIZE_NONE;
++    Angle_t rotation = self->rotation;
++    int style = FT_STYLE_DEFAULT;
+ 
+     /* parse args */
+-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|O&", kwlist, &textobj,
+-                                     obj_to_scale, (void *)&face_size))
++    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|iO&O&", kwlist, &textobj,
++                                     &style, obj_to_rotation,
++                                     (void *)&rotation, obj_to_scale,
++                                     (void *)&face_size))
+         goto error;
+ 
+     /* Encode text */
+@@ -1412,11 +1416,11 @@ _ftfont_getmetrics(pgFontObject *self, PyObject *args, PyObject *kwds)
+     ASSERT_SELF_IS_ALIVE(self);
+ 
+     /*
+-     * Build the render mode with the given size and no
+-     * rotation/styles/vertical text
++     * Build the render mode with the given size, style and rotation,
++     * so the returned metrics reflect those settings.
+      */
+-    if (_PGFT_BuildRenderMode(self->freetype, self, &render, face_size,
+-                              FT_STYLE_NORMAL, 0))
++    if (_PGFT_BuildRenderMode(self->freetype, self, &render, face_size, style,
++                              rotation))
+         goto error;
+ 
+     /* get metrics */
+diff --git a/src_c/doc/freetype_doc.h b/src_c/doc/freetype_doc.h
+index 4eb4784..8ec6f61 100644
+--- a/src_c/doc/freetype_doc.h
++++ b/src_c/doc/freetype_doc.h
+@@ -31,7 +31,7 @@
+ 
+ #define DOC_FONTGETRECT "get_rect(text, style=STYLE_DEFAULT, rotation=0, size=0) -> rect\nReturn the size and offset of rendered text"
+ 
+-#define DOC_FONTGETMETRICS "get_metrics(text, size=0) -> [(...), ...]\nReturn the glyph metrics for the given text"
++#define DOC_FONTGETMETRICS "get_metrics(text, style=STYLE_DEFAULT, rotation=0, size=0) -> [(...), ...]\nReturn the glyph metrics for the given text"
+ 
+ #define DOC_FONTHEIGHT "height -> int\nThe unscaled height of the font in font units"
+ 

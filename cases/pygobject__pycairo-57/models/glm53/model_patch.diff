@@ -1,0 +1,205 @@
+diff --git a/cairo/device.c b/cairo/device.c
+index d13b630..339b106 100644
+--- a/cairo/device.c
++++ b/cairo/device.c
+@@ -38,6 +38,7 @@ device_dealloc(PycairoDevice *obj) {
+         cairo_device_destroy(obj->device);
+         obj->device = NULL;
+     }
++    Py_CLEAR(obj->base);
+     Py_TYPE(obj)->tp_free(obj);
+ }
+ 
+@@ -73,6 +74,26 @@ device_release (PycairoDevice *obj) {
+     Py_RETURN_NONE;
+ }
+ 
++static PyObject *
++device_richcompare (PyObject *self, PyObject *other, int op)
++{
++  if (Py_TYPE(self) == Py_TYPE(other))
++    return Pycairo_richcompare (
++        ((PycairoDevice *)self)->device,
++        ((PycairoDevice *)other)->device,
++        op);
++  else {
++    Py_INCREF (Py_NotImplemented);
++    return Py_NotImplemented;
++  }
++}
++
++static PYCAIRO_Py_hash_t
++device_hash (PyObject *self)
++{
++  return PYCAIRO_Py_hash_t_FromVoidPtr (((PycairoDevice *)self)->device);
++}
++
+ static PyMethodDef device_methods[] = {
+     {"finish",         (PyCFunction)device_finish,             METH_NOARGS},
+     {"flush",          (PyCFunction)device_flush,              METH_NOARGS},
+@@ -102,7 +123,7 @@ PyTypeObject PycairoDevice_Type = {
+     0,                                  /* tp_as_number */
+     0,                                  /* tp_as_sequence */
+     0,                                  /* tp_as_mapping */
+-    0,                                  /* tp_hash */
++    device_hash,                        /* tp_hash */
+     0,                                  /* tp_call */
+     0,                                  /* tp_str */
+     0,                                  /* tp_getattro */
+@@ -113,7 +134,7 @@ PyTypeObject PycairoDevice_Type = {
+     0,                                  /* tp_doc */
+     0,                                  /* tp_traverse */
+     0,                                  /* tp_clear */
+-    0,                                  /* tp_richcompare */
++    device_richcompare,                 /* tp_richcompare */
+     0,                                  /* tp_weaklistoffset */
+     0,                                  /* tp_iter */
+     0,                                  /* tp_iternext */
+@@ -147,7 +168,7 @@ _device_create_with_object(cairo_device_t *device, PyObject *base) {
+     PyObject *pydevice;
+     cairo_status_t status;
+ 
+-    pydevice = PycairoDevice_FromDevice(device);
++    pydevice = PycairoDevice_FromDevice(device, NULL);
+     if (pydevice == NULL)
+         return NULL;
+ 
+@@ -206,7 +227,7 @@ script_device_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+         Py_END_ALLOW_THREADS;
+ 
+         PyMem_Free(name);
+-        return PycairoDevice_FromDevice (device);
++        return PycairoDevice_FromDevice (device, NULL);
+     }
+ 
+     /* else: file or file-like object argument */
+@@ -342,7 +363,7 @@ PyTypeObject PycairoScriptDevice_Type = {
+ #endif
+ 
+ PyObject *
+-PycairoDevice_FromDevice (cairo_device_t *device) {
++PycairoDevice_FromDevice (cairo_device_t *device, PyObject *base) {
+     PyObject *obj;
+     PyTypeObject *type;
+ 
+@@ -367,6 +388,8 @@ PycairoDevice_FromDevice (cairo_device_t *device) {
+     obj = type->tp_alloc (type, 0);
+     if (obj) {
+         ((PycairoDevice *)obj)->device = device;
++        Py_XINCREF(base);
++        ((PycairoDevice *)obj)->base = base;
+     } else {
+         cairo_device_destroy (device);
+     }
+diff --git a/cairo/private.h b/cairo/private.h
+index 2548551..30d16b9 100644
+--- a/cairo/private.h
++++ b/cairo/private.h
+@@ -88,7 +88,7 @@ extern PyTypeObject PycairoRegion_Type;
+ PyObject *PycairoRegion_FromRegion (cairo_region_t *region);
+ 
+ extern PyTypeObject PycairoDevice_Type;
+-PyObject *PycairoDevice_FromDevice (cairo_device_t *device);
++PyObject *PycairoDevice_FromDevice (cairo_device_t *device, PyObject *base);
+ extern PyTypeObject PycairoScriptDevice_Type;
+ 
+ extern PyTypeObject PycairoScaledFont_Type;
+@@ -98,11 +98,6 @@ extern PyTypeObject PycairoSurface_Type;
+ extern PyTypeObject PycairoImageSurface_Type;
+ extern PyTypeObject PycairoMappedImageSurface_Type;
+ 
+-typedef struct {
+-    PyObject_HEAD
+-    cairo_device_t *device;
+-} PycairoDevice;
+-
+ #if CAIRO_HAS_SCRIPT_SURFACE
+ typedef PycairoDevice PycairoScriptDevice;
+ extern PyTypeObject PycairoScriptSurface_Type;
+diff --git a/cairo/pycairo.h b/cairo/pycairo.h
+index 7f10503..96549ca 100644
+--- a/cairo/pycairo.h
++++ b/cairo/pycairo.h
+@@ -43,6 +43,12 @@ typedef struct {
+   PyObject *base; /* base object used to create context, or NULL */
+ } PycairoContext;
+ 
++typedef struct {
++  PyObject_HEAD
++  cairo_device_t *device;
++  PyObject *base; /* base object used to create device, or NULL */
++} PycairoDevice;
++
+ typedef struct {
+   PyObject_HEAD
+   cairo_font_face_t *font_face;
+diff --git a/cairo/surface.c b/cairo/surface.c
+index 517db53..53cd305 100644
+--- a/cairo/surface.c
++++ b/cairo/surface.c
+@@ -294,7 +294,12 @@ surface_get_device (PycairoSurface *o) {
+   cairo_device_t *device = cairo_surface_get_device (o->surface);
+   if (device == NULL)
+     Py_RETURN_NONE;
+-  return PycairoDevice_FromDevice (device);
++  /* cairo_surface_get_device() doesn't give us a reference to the device,
++   * so we have to take one in order to wrap it in a Python object. The
++   * surface keeps the device alive as long as it is not finished and it is
++   * unreferenced again when the returned object is destroyed.
++   */
++  return PycairoDevice_FromDevice (cairo_device_reference (device), NULL);
+ }
+ 
+ static PyObject *
+@@ -1413,7 +1418,7 @@ script_surface_new (PyTypeObject *type, PyObject *args, PyObject *kwds) {
+   return PycairoSurface_FromSurface (
+     cairo_script_surface_create (
+       ((PycairoDevice*)pydevice)->device, content, width, height),
+-    NULL);
++    pydevice);
+ }
+ 
+ static PyObject *
+@@ -1427,7 +1432,7 @@ script_surface_create_for_target (PyTypeObject *type, PyObject *args) {
+   return PycairoSurface_FromSurface (
+     cairo_script_surface_create_for_target (
+       ((PycairoDevice*)pydevice)->device, ((PycairoSurface*)target)->surface),
+-    NULL);
++    pydevice);
+ }
+ 
+ static PyMethodDef script_surface_methods[] = {
+diff --git a/docs/reference/surfaces.rst b/docs/reference/surfaces.rst
+index 2a34c13..65182aa 100644
+--- a/docs/reference/surfaces.rst
++++ b/docs/reference/surfaces.rst
+@@ -381,7 +381,9 @@ class Surface()
+          associated device
+       :rtype: Device
+ 
+-      This function returns the device for a surface.
++      This function returns the device for a surface. The returned object
++      holds its own reference to the device, so the device stays alive as
++      long as the returned object does.
+ 
+       .. versionadded:: 1.14.0
+ 
+@@ -1069,6 +1071,8 @@ the util/cairo-script directory, or with cairo-perf-trace.
+     :raises cairo.Error:
+ 
+     Create a new surface that will emit its rendering through ``script``.
++    The surface keeps a reference to ``script``, so the device stays alive
++    as long as the surface is.
+ 
+     .. versionadded:: 1.14
+ 
+@@ -1080,7 +1084,8 @@ the util/cairo-script directory, or with cairo-perf-trace.
+         :raises cairo.Error:
+ 
+         Create a proxy surface that will render to ``target`` and record the
+-        operations to ``device``.
++        operations to ``device``. The surface keeps a reference to ``script``,
++        so the device stays alive as long as the surface is.
+ 
+         .. versionadded:: 1.14
+ 
